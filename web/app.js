@@ -37,7 +37,7 @@ async function api(path, obj) {
 }
 function setPage(next) {
  page=next;tableKey='';
- for(const b of document.querySelectorAll('nav button')){
+ for(const b of document.querySelectorAll('nav button[data-tab]')){
  const on=b.dataset.tab===next;
  $(b.dataset.tab).hidden=!on;
  if(on){ b.setAttribute('aria-current','page'); $('heading').textContent=b.lastChild.textContent; }
@@ -159,6 +159,7 @@ async function read(){
  try{
  const next=await api('status?live='+(tab==='connections'||tab==='overview'?'1':'0'));
  if(seq!==epoch||tab!==page)return;
+ if(data && JSON.stringify(data.Settings)!==JSON.stringify(next.Settings))settingsLoaded=false;
  data=next;
  if(localError==='offline')localError='';
  render();if(page==='overview')sample();
@@ -205,6 +206,7 @@ document.addEventListener('click',e=>{
  if(b.dataset.tab){setPage(b.dataset.tab);return;}
  if(b.dataset.op)act(b.dataset.op,{Name:b.dataset.scope==='selected'?data?.Selected:b.dataset.name||''});
 });
+$('playground').onclick=()=>location.assign('/rule-lab/');
 $('switch').onclick=()=>setPage(data?.Nodes?.length?'nodes':'subscriptions');
 $('filter').oninput=()=>{if(data)connections();};
 $('clearPaste').onclick=()=>{$('keys').value='';};

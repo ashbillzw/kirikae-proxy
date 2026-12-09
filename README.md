@@ -4,9 +4,10 @@ Kirikae Proxy 是面向 Windows 的可视化分流工具。当前优先开发 **
 
 ## 先试 Playground
 
-在 Windows 上准备 Go 1.20 或更新版本、Node.js 和 npm。在仓库根目录用 PowerShell 执行以下命令。第一步获取图标依赖，构建和页面运行均可离线完成。
+在 Windows 上准备 Go 1.26 或更新版本、Node.js 和 npm。在仓库根目录用 PowerShell 执行以下命令。第一步获取图标依赖，构建和页面运行均可离线完成。
 
 ```powershell
+go mod download
 cd rule-lab
 npm install --no-save --package-lock=false lucide@1.8.0
 .\build-preview.ps1
@@ -25,7 +26,7 @@ Start-Process .\index.html
 
 ## Windows 桌面程序
 
-桌面程序与 Playground 独立运行。现有版本沿用 `AshBillProxy.exe` 和 `%LOCALAPPDATA%\AshBillProxy`。
+正式管理面板和 Playground 都在 Wails v3 / WebView2 独立窗口内运行。沿用 `AshBillProxy.exe` 和 `%LOCALAPPDATA%\AshBillProxy`。
 
 Windows x64 的本地代理管理程序。只在自己的机器上导入自己的 UCSS 链接。不要把会员链接、面板链接、节点配置或个人运行目录发给别人。
 
@@ -35,12 +36,16 @@ Windows x64 的本地代理管理程序。只在自己的机器上导入自己�
 - Mihomo 监听本机混合端口，处理 SOCKS5、HTTP CONNECT 和分流。默认端口为 44554，和 UCSS 同时使用时应在新程序里先选其他空闲端口。端口冲突时拒绝接管。
 - 对公网 443 和 8443 端口的 TLS 连接，若能识别握手中的主机名，核心会按该名称连接，以免沿用错误的本地解析结果。回环和常用局域网地址排除在外。没有可识别域名的连接仍依赖原始目标。
 - 可选的 ProxiFyre 只配置普通 UDP。默认关闭。它不是 Proxifier 的下游，运行后会影响其他应用的 UDP。要求 Windows Packet Filter 驱动已单独安装，程序不会安装、卸载或更改驱动。
-- 管理网页只访问自己的回环 API。关闭网页不停止程序，右击托盘可以切换节点、刷新、启停和退出，双击重新打开面板。操作面板有控制本机核心和启动项的权限，请勿分享其访问地址。
+- 管理网页只访问自己的回环 API。关闭窗口不停止程序，右击托盘可以切换节点、刷新、启停和退出，双击重新打开面板。操作面板有控制本机核心和启动项的权限，请勿分享其访问地址。
 - 首次运行不自动启动核心、不开机自启、不接管 UDP、不读取剪贴板。每台机器单独配置。没有预置服务器、个人目录、个人域名规则或默认会员账号。
 
 ## 构建与分发
 
-使用 Windows x64 和 Go 1.20 或更新版本，管理端只使用标准库。准备正式构建时在源码目录运行 `.\build.ps1`，或传入 `-Go` 指定本机 Go 程序。脚本使用 `-trimpath`，关闭 VCS 路径信息，前端通过 go:embed 打入 EXE。构建脚本只打包 `AshBillProxy.exe` 和本说明，不包含任何依赖核心、驱动、调试文件、订阅或个人配置。请使用可信来源的依赖，并遵循各自的分发许可。不要把整个开发工作目录压缩分享。
+使用 Windows x64、WebView2 Runtime、Go 1.26+、Node.js 和 npm。首次在根目录运行 `go mod download` 和 `npm install --prefix rule-lab --no-save --package-lock=false lucide@1.8.0`，再运行 `.\build.ps1`。可用 -Go 指定 go.exe。构建离线生成 Wasm 及桌面资源，输出 dist/AshBillProxy.exe 和 ZIP，包内含接口文档、客户端与许可。Mihomo、驱动和订阅需自行配置。
+
+默认打开管理面板，--playground 首次启动直接打开画布，--tray 只启动后台。托盘打开窗口或聚焦现有窗口。控制面板第 07 项与画布顶栏可互相切换。正式后台与窗口分别运行，纯浏览器离线预览不依赖桌面。模拟图仍不控制真实代理。
+
+[本机 API 与 agent 操作手册](API.md) · [OpenAPI](openapi.json) · [PowerShell 客户端](api.ps1)。令牌由 Windows DPAPI 保护，授权范围是当前 Windows 用户。仅把本机操作权限交给可信客户端。
 
 可按以下结构自行放置依赖，也可在设置页改用本机已有的核心和数据目录。
 

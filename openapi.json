@@ -1,0 +1,1244 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Kirikae local control API",
+    "version": "1.0.0",
+    "description": "Loopback only. Use the per-session origin and bearer from api.ps1. All graph operations are simulations."
+  },
+  "security": [
+    {
+      "session": []
+    }
+  ],
+  "paths": {
+    "/api/v1/openapi.json": {
+      "get": {
+        "operationId": "discover",
+        "summary": "Read this contract",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/status": {
+      "get": {
+        "operationId": "getStatus",
+        "summary": "Manager, settings, nodes and optional live traffic",
+        "parameters": [
+          {
+            "name": "live",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ]
+            },
+            "description": "1 requests current connections"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/action": {
+      "post": {
+        "operationId": "executeAction",
+        "summary": "Perform manager operation. See API.md for required fields and side effects",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Action"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/validate": {
+      "post": {
+        "operationId": "validateSettings",
+        "summary": "Check settings without applying",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Settings"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/graph": {
+      "get": {
+        "operationId": "getGraph",
+        "summary": "Read graph or wait for change",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Hold when equal to current revision"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No change in 18 seconds"
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "replaceGraph",
+        "summary": "Replace entire simulation graph, including layout",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Current numeric revision, no quotes"
+          },
+          {
+            "name": "X-Client-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Optional private random writer identifier, never copy another writer ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Graph"
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "operationId": "editGraph",
+        "summary": "Edit specific rule fields by ID. Omitted fields unchanged",
+        "parameters": [
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Current numeric revision, no quotes"
+          },
+          {
+            "name": "X-Client-Id",
+            "in": "header",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "description": "Optional private random writer identifier, never copy another writer ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Patch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/samples": {
+      "get": {
+        "operationId": "getSamples",
+        "summary": "List eight offline inputs",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Connection"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/evaluate": {
+      "post": {
+        "operationId": "simulate",
+        "summary": "Evaluate committed or candidate graph without writing",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Replay"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/logs": {
+      "get": {
+        "operationId": "readLogs",
+        "summary": "Read bounded session event journal",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Exclusive event cursor"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 100
+            },
+            "description": "Page size"
+          },
+          {
+            "name": "level",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "error",
+                "info",
+                "debug",
+                "trace"
+              ]
+            },
+            "description": "Exact level"
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Exact category"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/logs/config": {
+      "get": {
+        "operationId": "getLogPolicy",
+        "summary": "Current session log settings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogConfig"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "setLogPolicy",
+        "summary": "Set rolling event buffer policy",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LogConfig"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Error (see API.md)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LogConfig"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Settings": {
+        "type": "object",
+        "properties": {
+          "AutoStart": {
+            "type": "boolean"
+          },
+          "AutoCore": {
+            "type": "boolean"
+          },
+          "Core": {
+            "type": "string"
+          },
+          "GeoDir": {
+            "type": "string"
+          },
+          "Port": {
+            "type": "integer",
+            "minimum": 1024,
+            "maximum": 65535
+          },
+          "DNSPort": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "UDP": {
+            "type": "boolean"
+          },
+          "Region": {
+            "type": "string"
+          },
+          "Rules": {
+            "type": "string"
+          },
+          "RefreshHours": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 168
+          }
+        },
+        "required": [
+          "AutoStart",
+          "AutoCore",
+          "Core",
+          "GeoDir",
+          "Port",
+          "DNSPort",
+          "UDP",
+          "Region",
+          "Rules",
+          "RefreshHours"
+        ],
+        "additionalProperties": false
+      },
+      "Action": {
+        "type": "object",
+        "properties": {
+          "Op": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop",
+              "save",
+              "rollback",
+              "collect",
+              "stopCollect",
+              "clear",
+              "import",
+              "importCollected",
+              "refresh",
+              "remove",
+              "choose",
+              "measure",
+              "quit"
+            ]
+          },
+          "Name": {
+            "type": "string"
+          },
+          "Keys": {
+            "type": "string",
+            "writeOnly": true
+          },
+          "Settings": {
+            "$ref": "#/components/schemas/Settings"
+          }
+        },
+        "required": [
+          "Op"
+        ],
+        "additionalProperties": false
+      },
+      "ActionResult": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "failed": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ],
+        "additionalProperties": false
+      },
+      "Status": {
+        "type": "object",
+        "properties": {
+          "Pending": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Seconds": {
+            "type": "integer"
+          },
+          "Phase": {
+            "type": "string",
+            "enum": [
+              "idle",
+              "running",
+              "stopped",
+              "recovering",
+              "failed"
+            ]
+          },
+          "Problem": {
+            "type": "string"
+          },
+          "Selected": {
+            "type": "string"
+          },
+          "Failed": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Nodes": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "Name": {
+                      "type": "string"
+                    },
+                    "Updated": {
+                      "type": "integer"
+                    },
+                    "Delay": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "Name",
+                    "Updated",
+                    "Delay"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "Settings": {
+            "$ref": "#/components/schemas/Settings"
+          },
+          "UDP": {
+            "type": "boolean"
+          },
+          "CanRollback": {
+            "type": "boolean"
+          },
+          "Snapshot": {
+            "type": "object",
+            "properties": {
+              "UploadTotal": {
+                "type": "integer"
+              },
+              "DownloadTotal": {
+                "type": "integer"
+              },
+              "Connections": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "Metadata": {
+                          "type": "object",
+                          "properties": {
+                            "Network": {
+                              "type": "string"
+                            },
+                            "Host": {
+                              "type": "string"
+                            },
+                            "DestinationIP": {
+                              "type": "string"
+                            },
+                            "DestinationPort": {
+                              "type": "string"
+                            },
+                            "Process": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "Network",
+                            "Host",
+                            "DestinationIP",
+                            "DestinationPort",
+                            "Process"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "Chains": {
+                          "anyOf": [
+                            {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              }
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "Rule": {
+                          "type": "string"
+                        },
+                        "RulePayload": {
+                          "type": "string"
+                        },
+                        "Upload": {
+                          "type": "integer"
+                        },
+                        "Download": {
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "Metadata",
+                        "Chains",
+                        "Rule",
+                        "RulePayload",
+                        "Upload",
+                        "Download"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "UploadTotal",
+              "DownloadTotal",
+              "Connections"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "Pending",
+          "Seconds",
+          "Phase",
+          "Problem",
+          "Selected",
+          "Failed",
+          "Nodes",
+          "Settings",
+          "UDP",
+          "CanRollback",
+          "Snapshot"
+        ],
+        "additionalProperties": false
+      },
+      "Rule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "app",
+              "host",
+              "region"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "process",
+              "suffix",
+              "geo",
+              "cidr"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "yes": {
+            "type": "string",
+            "description": "app, host, region, jointN, direct, proxy, reject or empty (fallback)"
+          },
+          "no": {
+            "type": "string",
+            "description": "app, host, region, jointN, direct, proxy, reject or empty (fallback)"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "value",
+          "yes",
+          "no"
+        ],
+        "additionalProperties": false
+      },
+      "Box": {
+        "type": "object",
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "additionalProperties": false
+      },
+      "Graph": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "description": "app, host, region, jointN, direct, proxy, reject or empty (fallback)"
+          },
+          "fallback": {
+            "type": "string",
+            "enum": [
+              "reject",
+              "proxy",
+              "direct"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Rule"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "joints": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "description": "app, host, region, jointN, direct, proxy, reject or empty (fallback)"
+            }
+          },
+          "positions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Box"
+            }
+          },
+          "portrait": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Box"
+            }
+          }
+        },
+        "required": [
+          "start",
+          "fallback",
+          "rules",
+          "joints",
+          "positions",
+          "portrait"
+        ],
+        "additionalProperties": false
+      },
+      "Snapshot": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "client": {
+            "type": "string"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          }
+        },
+        "required": [
+          "revision",
+          "graph"
+        ],
+        "additionalProperties": false
+      },
+      "Patch": {
+        "type": "object",
+        "properties": {
+          "start": {
+            "type": "string",
+            "description": "app, host, region, jointN, direct, proxy, reject or empty (fallback)"
+          },
+          "fallback": {
+            "type": "string",
+            "enum": [
+              "reject",
+              "proxy",
+              "direct"
+            ]
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "process",
+                    "suffix",
+                    "geo",
+                    "cidr"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 255
+                },
+                "yes": {
+                  "type": "string",
+                  "description": "app, host, region, jointN, direct, proxy, reject or empty (fallback)"
+                },
+                "no": {
+                  "type": "string",
+                  "description": "app, host, region, jointN, direct, proxy, reject or empty (fallback)"
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "Connection": {
+        "type": "object",
+        "properties": {
+          "process": {
+            "type": "string"
+          },
+          "host": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Replay": {
+        "type": "object",
+        "properties": {
+          "graph": {
+            "$ref": "#/components/schemas/Graph"
+          },
+          "connections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Connection"
+            },
+            "maxItems": 1024
+          }
+        },
+        "additionalProperties": false
+      },
+      "Result": {
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "traces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "hit": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "hit"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "direct",
+                    "reject",
+                    "proxy"
+                  ]
+                }
+              },
+              "required": [
+                "steps",
+                "action"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "revision",
+          "draft",
+          "traces"
+        ],
+        "additionalProperties": false
+      },
+      "LogConfig": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "type": "string",
+            "enum": [
+              "off",
+              "error",
+              "info",
+              "debug",
+              "trace"
+            ]
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 16,
+            "maximum": 65536
+          },
+          "maxAgeSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 604800
+          }
+        },
+        "required": [
+          "level",
+          "capacity",
+          "maxAgeSeconds"
+        ],
+        "additionalProperties": false
+      },
+      "LogPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "time": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "level": {
+                  "type": "string"
+                },
+                "topic": {
+                  "type": "string"
+                },
+                "event": {
+                  "type": "string"
+                },
+                "details": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "time",
+                "level",
+                "topic",
+                "event"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "next": {
+            "type": "integer"
+          },
+          "latest": {
+            "type": "integer"
+          },
+          "oldest": {
+            "type": "integer"
+          },
+          "dropped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "next",
+          "latest",
+          "oldest",
+          "dropped"
+        ],
+        "additionalProperties": false
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

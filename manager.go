@@ -12,6 +12,8 @@ import (
 )
 
 type Manager struct {
+	logs                   *journal
+	lab                    *playground
 	collect                Collector
 	op                     sync.Mutex
 	mu                     sync.RWMutex
@@ -55,7 +57,7 @@ func newManager(root string) (*Manager, error) {
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Manager{root: root, cfg: c, phase: "idle", ctx: ctx, cancel: cancel, delays: map[string]int{},
+	return &Manager{logs: newJournal(), lab: newPlayground(), root: root, cfg: c, phase: "idle", ctx: ctx, cancel: cancel, delays: map[string]int{},
 		nextRefresh: oldest.Add(time.Duration(c.Settings.RefreshHours) * time.Hour)}, nil
 }
 func (m *Manager) info() (Config, *Core, string) {
@@ -64,6 +66,7 @@ func (m *Manager) info() (Config, *Core, string) {
 	return m.cfg, m.core, m.phase
 }
 func (m *Manager) set(k *Core, phase string) {
+	m.logs.add("info", "core", phase, nil)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.core = k
@@ -311,7 +314,23 @@ type Action struct {
 	Settings       Settings
 }
 
-func (m *Manager) do(a Action) ([]string, error) {
+func (m *Manager) do(a Action) (failed []string, err error) {
+	started := time.Now()
+	op := a.Op
+	if !validOp(op) {
+		op = "unknown"
+	}
+	m.logs.add("debug", "action", op, dict{"stage": "begin"})
+	defer func() {
+		d := dict{"ms": time.Since(started).Milliseconds(), "failed": len(failed)}
+		if err != nil {
+			d["code"] = err.Error()
+			m.logs.add("error", "action", op, d)
+			return
+		}
+		m.logs.add("info", "action", op, d)
+		m.lab.commit(nil, 0, "")
+	}()
 	if a.Op == "stopCollect" || a.Op == "clear" {
 		m.collect.control(a.Op)
 		return nil, nil

@@ -1,11 +1,8 @@
 package main
 
 import (
-	"crypto/subtle"
 	"embed"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net"
 	"net/http"
 	"os"
@@ -13,73 +10,32 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
-	"time"
 	"unsafe"
 )
 
-//go:embed web/*
+//go:embed web/* rule-lab/index.html rule-lab/style.css rule-lab/app.js rule-lab/sync.js rule-lab/generated/runtime.js
 var assets embed.FS
 
 const brand = "Kirikae Proxy"
 
-func localAPI(m *Manager, l net.Listener, exit func()) (*http.Server, string) {
-	origin := "http://" + l.Addr().String()
-	auth := token()
-	mux := http.NewServeMux()
-	files := http.FileServer(http.FS(assets))
-	mux.Handle("/web/", files)
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+auth)) != 1 {
-			http.Error(w, "", 403)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		enc := json.NewEncoder(w)
-		if r.Method == "GET" && r.URL.Path == "/api/status" {
-			enc.Encode(m.status(r.URL.Query().Get("live") == "1"))
-			return
-		}
-		if r.Method != "POST" || r.URL.Path != "/api/action" || r.Header.Get("Origin") != origin || r.Header.Get("Content-Type") != "application/json" {
-			http.Error(w, "", 403)
-			return
-		}
-		r.Body = http.MaxBytesReader(w, r.Body, 768<<10)
-		var a Action
-		dec := json.NewDecoder(r.Body)
-		dec.DisallowUnknownFields()
-		if dec.Decode(&a) != nil || dec.Decode(new(any)) != io.EOF {
-			http.Error(w, "", 400)
-			return
-		}
-		if a.Op == "quit" {
-			enc.Encode(dict{"ok": true})
-			go exit()
-			return
-		}
-		failed, e := m.do(a)
-		if e != nil {
-			enc.Encode(dict{"error": e.Error()})
-			return
-		}
-		enc.Encode(dict{"ok": true, "failed": failed})
-	})
-	srv := &http.Server{ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 8 * time.Second, IdleTimeout: 20 * time.Second, MaxHeaderBytes: 16384,
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if r.Host != l.Addr().String() || r.Header.Get("Origin") != "" && r.Header.Get("Origin") != origin {
-				http.Error(w, "", 403)
-				return
-			}
-			w.Header().Set("X-Content-Type-Options", "nosniff")
-			w.Header().Set("Cache-Control", "no-store")
-			w.Header().Set("Referrer-Policy", "no-referrer")
-			w.Header().Set("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
-			mux.ServeHTTP(w, r)
-		})}
-	return srv, origin + "/web/#" + auth
-}
-
 func main() {
 	runtime.LockOSThread()
+	base, e := os.UserConfigDir()
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		base = local
+		e = nil
+	}
+	if e != nil {
+		return
+	}
+
+	root := filepath.Join(base, "AshBillProxy")
+	if len(os.Args) > 1 && os.Args[1] == "--desktop" {
+		if runWindow(root, false) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if runtime.GOARCH != "amd64" {
 		return
 	}
@@ -92,15 +48,7 @@ func main() {
 		alert("无法建立进程守护")
 		return
 	}
-	base, e := os.UserConfigDir()
-	if local := os.Getenv("LOCALAPPDATA"); local != "" {
-		base = local
-		e = nil
-	}
-	if e != nil {
-		return
-	}
-	m, e := newManager(filepath.Join(base, "AshBillProxy"))
+	m, e := newManager(root)
 	if e != nil {
 		alert("无法读取本机加密配置")
 		return
@@ -118,7 +66,16 @@ func main() {
 		return
 	}
 	defer t.remove()
-	srv, link := localAPI(m, l, t.close)
+	srv, link, e := localAPI(m, l, t.close)
+	if e != nil {
+		l.Close()
+		alert("无法打开本地管理端口")
+		return
+	}
+	defer os.Remove(filepath.Join(root, "api.bin"))
+	if len(os.Args) > 1 && os.Args[1] == "--playground" {
+		link = strings.Replace(link, "/web/#", "/rule-lab/#", 1)
+	}
 	t.link = link
 	autoCore := m.cfg.Settings.AutoCore
 	go func() {

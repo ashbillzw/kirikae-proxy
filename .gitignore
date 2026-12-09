@@ -30,3 +30,15 @@
 !/rule-lab/cmd/
 !/rule-lab/cmd/preview/
 !/rule-lab/cmd/preview/main_js.go
+
+!/go.sum
+!/desktop_windows.go
+!/api_windows.go
+!/api_windows_test.go
+!/journal.go
+!/playground.go
+!/api.ps1
+!/API.md
+!/openapi.json
+!/rule-lab/fixtures.json
+!/rule-lab/sync.js

@@ -53,16 +53,11 @@ type notifyIcon struct {
 type Tray struct {
 	manager           *Manager
 	win, ico, taskbar uintptr
-	link              string
+	desktop
 }
 
 const trayMsg = 0x8040
 
-func (t *Tray) open() {
-	if t.link != "" {
-		shell.NewProc("ShellExecuteW").Call(0, uintptr(unsafe.Pointer(wide("open"))), uintptr(unsafe.Pointer(wide(t.link))), 0, 0, 1)
-	}
-}
 func (t *Tray) close() { user.NewProc("PostMessageW").Call(t.win, 0x10, 0, 0) }
 func (t *Tray) notify(op uintptr) bool {
 	n := notifyIcon{Window: t.win, ID: 1, Flags: 7, Callback: trayMsg, Icon: t.ico}
