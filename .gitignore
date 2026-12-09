@@ -11,6 +11,8 @@
 !/manager.go
 !/build.ps1
 !/README.md
+!/assets/
+!/assets/kirikae.svg
 !/web/
 !/web/index.html
 !/web/app.css
