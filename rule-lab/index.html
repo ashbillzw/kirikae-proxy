@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Kirikae Proxy · 分流规则</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="generated/runtime.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Kirikae Proxy</div>
+    <span class="slash">/</span><h1>分流规则</h1>
+    <div class="tools">
+      <span class="offline"><i data-icon="FlaskConical"></i>离线模拟</span>
+      <span class="separator"></span>
+      <button id="undo" aria-label="撤销" title="撤销"><i data-icon="Undo2"></i></button>
+      <button id="redo" aria-label="重做" title="重做"><i data-icon="Redo2"></i></button>
+      <button id="reset"><i data-icon="RotateCcw"></i>重置</button>
+    </div>
+  </header>
+  <aside class="sources">
+    <h2><i data-icon="RadioTower"></i>模拟连接<span id="count"></span></h2>
+    <label class="search"><i data-icon="Search"></i><input type="search" id="search" placeholder="搜索连接" aria-label="搜索连接"></label>
+    <div id="connections"></div>
+  </aside>
+  <main>
+    <div id="viewport">
+      <div id="board">
+        <svg id="edges" width="1000" height="560" aria-hidden="true"></svg>
+        <div id="nodes"></div>
+      </div>
+      <div class="zoom">
+        <button id="minus" aria-label="−"><i data-icon="Minus"></i></button>
+        <button id="percent" title="适应画布">100%</button>
+        <button id="plus" aria-label="+"><i data-icon="Plus"></i></button>
+        <span class="separator"></span>
+        <button id="fit" aria-label="适应画布" title="适应画布"><i data-icon="Scan"></i></button>
+      </div>
+    </div>
+    <section class="trace">
+      <h2><i data-icon="Route"></i>路径追踪<span id="endpoint"></span></h2>
+      <div id="steps" aria-live="polite"></div>
+    </section>
+  </main>
+  <aside class="inspector">
+    <h2><i data-icon="SlidersHorizontal"></i>规则属性</h2>
+    <form id="editor" novalidate>
+      <div id="selection"></div>
+      <label>匹配条件<select id="kind"></select></label>
+      <label>匹配值<input type="text" id="value" autocomplete="off" spellcheck="false" maxlength="255"></label>
+      <p role="alert" id="error" hidden>请检查匹配值</p>
+      <div class="branch">
+        <label><span><i class="socket yes"></i>命中后</span><select id="yes"></select></label>
+        <label><span><i class="socket no"></i>未命中时</span><select id="no"></select></label>
+      </div>
+      <div class="actions">
+        <button type="button" id="cancel">取消</button>
+        <button type="submit" id="apply"><i data-icon="Check"></i>应用</button>
+      </div>
+    </form>
+  </aside>
+</body>
+</html>
