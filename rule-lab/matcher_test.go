@@ -35,6 +35,19 @@ func TestRouting(t *testing.T) {
 	}
 }
 
+func TestExplicitEntry(t *testing.T) {
+	rules := []Rule{{"first", "geo", "CN", "reject", "reject"}, {"second", "geo", "CN", "direct", "proxy"}}
+	for start, want := range map[string]string{"second": "proxy", "direct": "direct"} {
+		g, err := CompileFrom(rules, start)
+		if err != nil || g.Evaluate(Connection{}).Action != want {
+			t.Fatalf("start %s: %v", start, err)
+		}
+	}
+	if _, err := CompileFrom(rules, "missing"); err == nil {
+		t.Fatal("accepted unknown entry")
+	}
+}
+
 func TestInvalidGraph(t *testing.T) {
 	for _, rules := range [][]Rule{
 		nil,

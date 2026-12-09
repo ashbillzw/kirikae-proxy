@@ -13,49 +13,15 @@ const destinations = {
   direct: ["直连", "ArrowUpRight", "#56dfad"]
 };
 const entry = ["入口", "LogIn", "#82baff"];
-const samples = [
-  ["Discord.exe", "gateway.discord.com", "192.0.2.42", "US", "MessageCircle", "#998bff", "128 KB/s"],
-  ["chrome.exe", "www.bilibili.com", "203.0.113.18", "CN", "Globe", "#54d4a8", "4.6 MB/s"],
-  ["Code.exe", "api.github.com", "198.51.100.16", "US", "CodeXml", "#60bafa", "82 KB/s"],
-  ["steam.exe", "store.steampowered.com", "192.0.2.81", "JP", "Gamepad2", "#82a1ed", "2.1 MB/s"],
-  ["Discord.exe", "example.test", "203.0.113.9", "US", "MessageCircle", "#998bff", "0 B/s"],
-  ["Spotify.exe", "audio.spotify.com", "198.51.100.20", "SG", "Headphones", "#64d681", "315 KB/s"],
-  ["msedge.exe", "www.zhihu.com", "203.0.113.27", "CN", "Globe2", "#58ccd8", "527 KB/s"],
-  ["git.exe", "github.com", "192.0.2.128", "US", "Terminal", "#fc946d", "739 KB/s"]
-].map(([process, host, ip, country, glyph, color, rate]) =>
-  ({ process, host, ip, country, glyph, color, rate }));
-
-const defaults = [
-  {id:"app", kind:"process", value:"Discord.exe", yes:"host", no:"region"},
-  {id:"host", kind:"suffix", value:"discord.com", yes:"proxy", no:"reject"},
-  {id:"region", kind:"geo", value:"CN", yes:"direct", no:"proxy"}
-];
-const layout = {
-  entry:  {x:22, y:244, w:146, h:72},
-  app:    {x:235,y:201, w:204, h:158},
-  host:   {x:533,y:64,  w:205, h:158},
-  region: {x:533,y:338, w:205, h:158},
-  reject: {x:831,y:49,  w:147, h:72},
-  proxy:  {x:831,y:244, w:147, h:72},
-  direct: {x:831,y:439, w:147, h:72}
-};
-const portrait = {
-  entry:  {x:5,  y:41,  w:143, h:72},
-  app:    {x:193,y:8,   w:217, h:138},
-  host:   {x:0,  y:207, w:198, h:138},
-  region: {x:222,y:207, w:198, h:138},
-  reject: {x:0,  y:406, w:120, h:68},
-  proxy:  {x:134,y:406, w:152, h:68},
-  direct: {x:300,y:406, w:120, h:68}
-};
+const {samples,initial} = fixtures;
 const narrow = matchMedia("(max-width: 980px)");
-const initial = {rules:defaults,positions:layout,portrait};
+let jointNumber = 0;
 let state = structuredClone(initial);
 function positions(snapshot=state) {
   return narrow.matches ? snapshot.portrait : snapshot.positions;
 }
 let current = 0;
-let selected = "host";
+let selection = new Set();
 let traces;
 const past = [], future = [];
 let scale = 1, offsetX = 0, offsetY = 0;
@@ -82,9 +48,34 @@ function make(tag, classes, parent, text) {
   parent.append(el);
   return el;
 }
-function evaluate(rules) {
-  const raw = traceConnections(JSON.stringify({ rules, connections:samples }));
-  return raw ? JSON.parse(raw) : null;
+// Resolve layout-only reroutes before sending the graph to Go.
+function follow(graph,id,visit) {
+  while (Object.hasOwn(graph.joints,id)) {
+    visit?.(id);
+    id = graph.joints[id];
+  }
+  return id;
+}
+function evaluate(graph) {
+  const {start,fallback} = graph;
+  const resolve = id=>follow(graph,id) || fallback;
+  const rules = graph.rules.map(r=>({...r,yes:resolve(r.yes),no:resolve(r.no)}));
+  const raw = traceConnections(JSON.stringify({entry:resolve(start), rules, connections:samples}));
+  if (!raw) return null;
+  const result = JSON.parse(raw);
+  for (const t of result) {
+    t.steps ??= [];
+    t.path = new Map([["entry","start"]]);
+    const mark = id=>t.path.set(id,"next");
+    let target = follow(graph,start,mark);
+    for (const {id,hit} of t.steps) {
+      const branch = hit ? "yes" : "no";
+      t.path.set(id,branch);
+      target = follow(graph,graph.rules.find(r=>r.id === id)[branch],mark);
+    }
+    t.open = !target;
+  }
+  return result;
 }
 function remember(snapshot) {
   past.push(snapshot);
@@ -100,9 +91,10 @@ function restore(from, to) {
   if (!from.length) return;
   to.push(state);
   state = from.pop();
-  traces = evaluate(state.rules);
+  remote.save(state);
+  selection = new Set([...selection].filter(id=>positions()[id]));
+  traces = evaluate(state);
   render();
-  edit(selected);
   fit();
 }
 function listConnections() {
@@ -129,6 +121,7 @@ function listConnections() {
       for (const item of list.children) item.setAttribute("aria-pressed",item === b);
       renderGraph();
       renderTrace();
+      flashRoute();
     };
   });
   $("count").textContent = list.childElementCount;
@@ -139,45 +132,73 @@ function ports(id) {
   return id === "app" ? ["yes","no"] : ["no","yes"];
 }
 // All pins and curves share the same coordinates, even while dragging.
-function port(id,branch) {
+function port(id,branch,slot=0) {
   const box = positions()[id];
+  if (Object.hasOwn(state.joints,id)) {
+    const axis = branch ? box.w : 0;
+    const side = box.w/2+slot;
+    return narrow.matches ? [side,axis] : [axis,side];
+  }
   const index = ports(id).indexOf(branch);
   if (narrow.matches && id !== "entry") {
-    if (!branch && id !== "app") return [box.w/2,0];
+    if (!branch && id !== "app") return [box.w/2+slot,0];
     if (branch) return [box.w*(index ? .75 : .25),box.h];
   }
-  return [branch ? box.w : 0,index < 0 ? box.h/2 : 103+26*index];
+  return [branch ? box.w : 0,index < 0 ? box.h/2+slot : 103+26*index];
 }
 function activeBranch(id) {
-  if (id === "entry") return "start";
-  const step = traces[current].steps.find(s=>s.id === id);
-  return step ? (step.hit ? "yes" : "no") : null;
+  return traces[current].path.get(id);
 }
-function createPin(node,branch,on) {
-  const [x,y] = port(node.dataset.id,branch);
+function createPin(node,branch,on,edge) {
+  const [x,y] = port(node.dataset.id,branch,edge?.slot);
   const p = make("span","pin" + (on ? " on":""),node);
+  if (branch) p.dataset.branch = branch;
+  if (edge) p.dataset.source = edge.key;
   p.style.left = x+"px";
   p.style.top = y + "px";
   return p;
 }
+function edges() {
+  const lines = [];
+  function add(id,branch,target) {
+    if (target) lines.push({id,branch,target,key:id+"-"+branch});
+  }
+  add("entry","start",state.start);
+  for (const [id,target] of Object.entries(state.joints)) add(id,"next",target);
+  for (const r of state.rules) {
+    for (const key of ports(r.id)) add(r.id,key,r[key]);
+  }
+  for (const id of new Set(lines.map(e=>e.target))) {
+    const group = lines.filter(e=>e.target === id);
+    const span = narrow.matches && id !== "app" ? positions()[id].w : positions()[id].h;
+    const gap = Object.hasOwn(state.joints,id) ? 17 : Math.min(25,(span-20)/Math.max(1,group.length-1));
+    group.forEach((e,i)=>e.slot = (i-(group.length-1)/2)*gap);
+  }
+  return lines;
+}
 function renderGraph() {
   const nodes = $("nodes");
   nodes.replaceChildren();
+  const lines = edges();
   const route = traces[current];
   for (const [id,pos] of Object.entries(positions())) {
-    const [label,glyph,tone] = describe(id);
+    const joint = Object.hasOwn(state.joints,id);
+    const [label,glyph,tone] = joint ? ["",null,"#63dfec"] : describe(id);
     const r = rule(id);
     const branch = activeBranch(id);
-    const lit = !!branch || route.action === id;
+    const lit = !!branch || (!route.open && route.action === id);
     const n = make(r ? "button" : "div","node",nodes);
-    n.classList.toggle("end",!r);
+    n.classList.toggle("end",!r && !joint);
+    n.classList.toggle("joint",joint);
     n.classList.toggle("traced",lit);
-    n.classList.toggle("selected",id === selected);
+    n.classList.toggle("selected",selection.has(id));
     n.dataset.id = id;
     n.style.setProperty("--tone",tone);
     Object.assign(n.style,{left:pos.x+"px",top:pos.y+"px",width:pos.w+"px",height:pos.h+"px"});
-    if (r) {
-      n.setAttribute("aria-pressed",id === selected);
+    if (joint) {
+      createPin(n,"next",lit).classList.toggle("open",!state.joints[id]);
+    } else if (r) {
+      n.setAttribute("aria-pressed",selection.has(id));
       const header = make("span","node-title",n);
       header.innerHTML = icon(glyph) + label + icon("GripVertical","grip");
       make("span","rule-value",n,r.value).title = r.value;
@@ -185,62 +206,89 @@ function renderGraph() {
         const on = branch === key;
         make("span","port-label" + (on ? " on" : ""),n,key === "yes" ? "命中":"未命中");
         const output = createPin(n,key,on);
-        output.dataset.branch = key;
+        output.classList.toggle("open",!r[key]);
         output.title = key === "yes" ? "命中后" : "未命中时";
       }
-      n.onclick = () => edit(id);
+      n.onclick = event => {
+        if (!event.detail) selectNodes([id]);
+      };
     } else {
       const line = make("span","endpoint",n);
       make("span","symbol",line).innerHTML = icon(glyph);
       const text = make("span","node-name",line,label);
       if (id === "entry") {
         make("small","",text,"TCP · 443");
-        createPin(n,"start",true);
+        createPin(n,"start",true).classList.toggle("open",!state.start);
       } else if (lit) {
         make("small","",text,id === "reject" ? "0 B/s" : samples[current].rate);
       }
     }
-    if (id !== "entry") createPin(n,null,lit);
+    if (id !== "entry") {
+      const inputs = lines.filter(e=>e.target === id);
+      if (!inputs.length) createPin(n,null,false).classList.add("open");
+      for (const e of inputs) createPin(n,null,activeBranch(e.id) === e.branch,e);
+    }
   }
   drawWires();
 }
+function point(id,branch,slot) {
+  const p = positions()[id];
+  // All wires meet at the dot. Only the drag handles are spread apart.
+  if (Object.hasOwn(state.joints,id)) return {x:p.x+p.w/2,y:p.y+p.h/2,vertical:narrow.matches};
+  const [x,y] = port(id,branch,slot);
+  return {x:p.x+x,y:p.y+y,vertical:narrow.matches && (branch ? id !== "entry" : id !== "app")};
+}
+function curve(a,b) {
+  const dx = Math.max(32,Math.abs(b.x-a.x)*.51);
+  const dy = Math.max(26,Math.abs(b.y-a.y)*.5);
+  const out = a.vertical ? [a.x,a.y+dy] : [a.x+dx,a.y];
+  const into = b.vertical ? [b.x,b.y-dy] : [b.x-dx,b.y];
+  return "M"+a.x+" "+a.y+" C"+out+" "+into+" "+b.x+" "+b.y;
+}
 function drawWires() {
   const shapes = [];
-  function link(id,branch,target) {
-    const preview = gesture?.id === id && gesture?.branch === branch && gesture?.tip;
-    const a = positions()[id], b = positions()[target];
-    const [sx,sy] = port(id,branch);
-    const [dx,dy] = port(target,null);
-    const x = a.x+sx, y = a.y+sy;
-    const tx = preview ? preview.x : b.x+dx;
-    const ty = preview ? preview.y : b.y+dy;
-    const reach = Math.max(32,(tx-x)*.51);
-    let d = "M"+x+" "+y;
-    if (narrow.matches && id !== "entry") {
-      const bend = Math.max(26, (ty-y)/2);
-      d += " C"+x+" "+(y+bend)+" "+tx+" "+(ty-bend)+" "+tx+" "+ty;
-    } else if (preview || tx-x >= 40) {
-      d += " C"+(x+reach)+" "+y+" "+(tx-reach)+" "+ty+" "+tx+" "+ty;
-    } else {
-      const mid = Math.min(a.y,b.y)-32;
-      d += " C"+(x+72)+" "+y+" "+(x+72)+" "+mid+" "+x+" "+mid;
-      d += " L"+tx+" "+mid+" C"+(tx-72)+" "+mid+" "+(tx-72)+" "+ty+" "+tx+" "+ty;
+  const dragging = gesture?.tip && gesture;
+  const t = traces[current];
+  const {rate} = samples[current];
+  const kb = parseFloat(rate)*(rate.includes("MB") ? 1024 : 1);
+  const intensity = Math.min(1,Math.log1p(kb)/Math.log(8193));
+  for (const e of edges()) {
+    if (dragging && (e.key === dragging.edge?.key || e.key === dragging.replaced)) continue;
+    const a = point(e.id,e.branch), b = point(e.target,null,e.slot);
+    let d = curve(a,b);
+    if (!a.vertical && !b.vertical && b.x < a.x) {
+      const mid = Math.min(positions()[e.id].y,positions()[e.target].y)-32;
+      d = "M"+a.x+" "+a.y+" c72 0 72 "+(mid-a.y)+" 0 "+(mid-a.y);
+      d += " H"+b.x+" c-72 0 -72 "+(b.y-mid)+" 0 "+(b.y-mid);
     }
-    if (preview) {
-      shapes.push('<path class="wire preview" d="'+d+'"/>');
-      return;
+    const lit = activeBranch(e.id) === e.branch;
+    const line = `<path class="wire-hit" data-key="${e.key}" d="${d}"/><path data-edge="${e.key}" class="wire${lit ? ' lit':''}" d="${d}"/>`;
+    if (!lit) shapes.unshift(line);
+    else {
+      shapes.push(line);
+      if (kb && t.action !== "reject") {
+        const gap = Math.round(85-50*intensity);
+        shapes.push(`<path class="pulse" d="${d}" style="stroke-dasharray:4 ${gap-4};--stride:-${gap};animation-duration:${gap/(38+55*intensity)}s"/>`);
+      }
     }
-    const on = activeBranch(id) === branch;
-    const line = '<path class="wire' + (on ? ' lit' : '') + '" d="'+d+'"/>';
-    if (on) shapes.push(line + '<path class="pulse" d="'+d+'"/>');
-    else shapes.unshift(line);
   }
-  link("entry","start",state.rules[0].id);
-  for (const r of state.rules) {
-    link(r.id,"yes",r.yes);
-    link(r.id,"no",r.no);
-  }
+  if (dragging) shapes.push('<path class="wire preview" d="'+dragging.tip+'"/>');
   $("edges").innerHTML = shapes.join("");
+}
+function flashRoute(keys) {
+  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
+  keys ??= Array.from(traces[current].path,([id,k])=>id+"-"+k);
+  keys.forEach((key,i)=>{
+    const wire = $("edges").querySelector('[data-edge="'+key+'"]');
+    if (!wire) return;
+    const flash = wire.cloneNode();
+    flash.removeAttribute("data-edge");
+    flash.setAttribute("class","flash");
+    flash.setAttribute("pathLength","100");
+    flash.style.animationDelay = i*115+"ms";
+    flash.onanimationend = ()=>flash.remove();
+    $("edges").append(flash);
+  });
 }
 function renderTrace() {
   const c = samples[current];
@@ -259,25 +307,48 @@ function renderTrace() {
   }
   step(entry,c.host);
   for (const s of t.steps) step(describe(s.id),rule(s.id).value,s.hit);
-  step(destinations[t.action],destinations[t.action][0]);
+  step(destinations[t.action],(t.open ? "未连接 → " : "")+destinations[t.action][0]);
 }
 function render() {
+  $("fallback").value = state.fallback;
+  showInspector();
   historyButtons();
   listConnections();
   renderGraph();
   renderTrace();
 }
-function downstream(r) {
-  return [...state.rules.slice(state.rules.indexOf(r)+1).map(next=>next.id),...Object.keys(destinations)];
+function canConnect(source,target,detached) {
+  if (target === "entry") return false;
+  if (source === target) return false;
+  if (Object.hasOwn(state.joints,target))
+    return target+"-next" === detached || canConnect(source,state.joints[target],detached);
+  const r = rule(target);
+  return !r || ports(target).every(k=>target+"-"+k === detached || canConnect(source,r[k],detached));
 }
-function edit(id) {
-  selected = id;
-  const r = rule(id);
-  const [name,glyph,tone] = describe(id);
+function selectNodes(ids) {
+  if (ids.length === selection.size && ids.every(id=>selection.has(id))) return;
+  selection = new Set(ids);
   for (const n of $("nodes").children) {
-    n.classList.toggle("selected",n.dataset.id === id);
-    if (n.tagName === "BUTTON") n.setAttribute("aria-pressed",n.dataset.id === id);
+    const active = selection.has(n.dataset.id);
+    n.classList.toggle("selected",active);
+    if (n.tagName === "BUTTON") n.setAttribute("aria-pressed",active);
   }
+  showInspector();
+}
+function showInspector() {
+  const id = selection.size === 1 ? [...selection][0] : null;
+  const r = rule(id);
+  $("editor").hidden = !r;
+  $("general").hidden = selection.size !== 0;
+  const summary = $("summary");
+  summary.hidden = !selection.size || !!r;
+  if (!summary.hidden) {
+    const [name,glyph] = !id ? ["已选中 "+selection.size+" 个节点","MousePointer2"]
+      : Object.hasOwn(state.joints,id) ? ["理线节点","Waypoints"] : describe(id);
+    summary.innerHTML = icon(glyph)+name;
+  }
+  if (!r) return;
+  const [name,glyph,tone] = describe(id);
   $("selection").style.setProperty("--tone",tone);
   $("selection").innerHTML = '<span class="symbol">'+icon(glyph)+'</span>'+name;
   $("kind").value = r.kind;
@@ -285,8 +356,12 @@ function edit(id) {
   for (const key of ["yes","no"]) {
     const select = $(key);
     select.replaceChildren();
-    // Only allow downstream branches and exits, so the editor cannot introduce a loop.
-    for (const target of downstream(r)) {
+    select.add(new Option("未连接",""));
+    for (const target of Object.keys(positions()).filter(to=>canConnect(id,to))) {
+      if (Object.hasOwn(state.joints,target)) {
+        if (target === r[key]) select.add(new Option("理线节点",target));
+        continue;
+      }
       const other = rule(target);
       const title = describe(target)[0] + (other ? " · " + other.value : "");
       select.add(new Option(title,target));
@@ -296,52 +371,67 @@ function edit(id) {
   syncForm();
 }
 function draft() {
-  return {id:selected, kind:$("kind").value, value:$("value").value.trim(), yes:$("yes").value, no:$("no").value};
+  const [id] = selection;
+  return {id, kind:$("kind").value, value:$("value").value.trim(), yes:$("yes").value, no:$("no").value};
 }
 function syncForm() {
   const next = draft();
-  const unchanged = Object.keys(next).every(key=>rule(selected)[key] === next[key]);
+  const unchanged = Object.keys(next).every(key=>rule(next.id)[key] === next[key]);
   $("apply").disabled = $("cancel").disabled = unchanged;
   $("error").hidden = true;
   $("value").removeAttribute("aria-invalid");
 }
 $("editor").oninput = syncForm;
-$("cancel").onclick = ()=>edit(selected);
+$("cancel").onclick = showInspector;
 $("editor").onsubmit = event => {
   event.preventDefault();
   if ($("apply").disabled) return;
   updateRule(draft());
 };
 function updateRule(next) {
-  const rules = state.rules.map(r=>r.id===next.id ? next : r);
-  const result = evaluate(rules);
+  const graph = structuredClone(state);
+  const changed = ports(next.id).filter(k=>next[k] !== rule(next.id)[k]);
+  Object.assign(graph.rules.find(r=>r.id===next.id),next);
+  applyGraph(graph,changed.map(k=>next.id+"-"+k));
+}
+function applyGraph(graph,changed=[],ids=selection) {
+  const result = evaluate(graph);
   if (!result) {
     $("error").hidden = false;
     $("value").setAttribute("aria-invalid","true");
     $("value").focus();
     return;
   }
-  remember(structuredClone(state));
-  state.rules = rules;
+  remember(state);
+  state = graph;
+  remote.save(state);
   traces = result;
+  selection = new Set(ids);
   render();
-  edit(next.id);
+  flashRoute(changed);
 }
+$("fallback").onchange = event => {
+  applyGraph({...state,fallback:event.target.value});
+};
 $("undo").onclick = ()=>restore(past,future);
 $("redo").onclick = ()=>restore(future,past);
 $("reset").onclick = ()=>{
   remember(state);
   state = structuredClone(initial);
+  remote.save(state);
+  selection.clear();
   current = 0;
   $("search").value = "";
-  traces = evaluate(state.rules);
+  traces = evaluate(state);
   render();
-  edit("host");
   fit();
 };
 $("search").oninput = listConnections;
 
 const viewport = $("viewport");
+$("help").onclick = ()=>$("guide").showModal();
+$("close-guide").onclick = ()=>$("guide").close();
+viewport.oncontextmenu = event=>event.preventDefault();
 function transform() {
   $("board").style.transform = "translate("+offsetX+"px,"+offsetY+"px) scale("+scale+")";
   $("percent").textContent = Math.round(scale*100)+"%";
@@ -371,88 +461,247 @@ $("plus").onclick = ()=>zoom(1.2);
 $("minus").onclick = ()=>zoom(1/1.2);
 viewport.addEventListener("wheel",event=>{
   event.preventDefault();
+  if (gesture) return;
   const rect = viewport.getBoundingClientRect();
   zoom(Math.exp(-.0015*event.deltaY),event.clientX-rect.left,event.clientY-rect.top);
 },{passive:false});
-viewport.onpointerdown = event => {
-  if (event.button !== 0 || event.target.closest(".zoom") || gesture) return;
-  const node = event.target.closest(".node");
-  const id = node?.dataset.id;
-  const branch = event.target.dataset.branch;
-  if (branch) {
-    const targets = downstream(rule(id));
-    for (const n of $("nodes").children) n.classList.toggle("available",targets.includes(n.dataset.id));
+function connect(graph,source,target) {
+  if (source.id === "entry") graph.start = target;
+  else if (source.branch === "next") graph.joints[source.id] = target;
+  else graph.rules.find(r=>r.id === source.id)[source.branch] = target;
+}
+viewport.ondblclick = event => {
+  const hit = document.elementFromPoint(event.clientX,event.clientY)?.closest(".wire-hit");
+  if (!hit) return;
+  const edge = edges().find(e=>e.key === hit.dataset.key);
+  const graph = structuredClone(state);
+  const id = "joint"+(++jointNumber);
+  const bounds = $("board").getBoundingClientRect();
+  for (const layout of [graph.positions,graph.portrait]) {
+    const a = layout[edge.id], b = layout[edge.target];
+    const here = layout === positions(graph);
+    const x = here ? (event.clientX-bounds.left)/scale : (a.x+a.w/2+b.x+b.w/2)/2;
+    const y = here ? (event.clientY-bounds.top)/scale : (a.y+a.h/2+b.y+b.h/2)/2;
+    layout[id] = {x:x-16,y:y-16,w:32,h:32};
   }
-  gesture = {pointer:event.pointerId,node,id,branch,x:event.clientX,y:event.clientY,offsetX,offsetY,
-    before: id ? structuredClone(state):null, moved:false};
-  (node || viewport).setPointerCapture(event.pointerId);
+  graph.joints[id] = edge.target;
+  connect(graph,edge,id);
+  applyGraph(graph,[edge.key,id+"-next"],[id]);
+};
+function removeJoints() {
+  const removed = [...selection].filter(id=>Object.hasOwn(state.joints,id));
+  if (!removed.length) return;
+  const graph = structuredClone(state);
+  for (const edge of edges()) {
+    if (!removed.includes(edge.target)) continue;
+    let target = edge.target;
+    while (removed.includes(target)) target = state.joints[target];
+    connect(graph,edge,target);
+  }
+  for (const id of removed) {
+    delete graph.joints[id];
+    delete graph.positions[id];
+    delete graph.portrait[id];
+  }
+  applyGraph(graph,[],[]);
+}
+function startWire(g) {
+  const branch = g.pin.dataset.branch;
+  const key = branch ? g.id+"-"+branch : g.pin.dataset.source;
+  g.edge = edges().find(e=>e.key === key);
+  g.source = branch ? {id:g.id,branch} : g.edge;
+  g.target = branch ? g.edge?.target : g.id;
+  g.pin.classList.add("drag-origin");
+  for (const n of $("nodes").children) {
+    const id = n.dataset.id;
+    if (g.source && canConnect(g.source.id,id)) n.classList.add("available");
+    for (const p of n.querySelectorAll("[data-branch]")) {
+      if (g.target && canConnect(id,g.target,key)) p.classList.add("available");
+    }
+  }
+}
+function wireDrop(event) {
+  const el = document.elementFromPoint(event.clientX,event.clientY);
+  const pin = el?.closest(".pin[data-branch]");
+  if (pin) return pin.classList.contains("available") ? pin : null;
+  return el?.closest(".node.available");
+}
+function dragWire(g,event) {
+  const bounds = $("board").getBoundingClientRect();
+  const tip = {x:(event.clientX-bounds.left)/scale,y:(event.clientY-bounds.top)/scale};
+  const drop = wireDrop(event);
+  viewport.querySelector(".drop-target")?.classList.remove("drop-target");
+  drop?.classList.add("drop-target");
+  g.replaced = null;
+  if (drop?.dataset.branch || (!g.source && !drop)) {
+    const id = drop?.closest(".node").dataset.id;
+    const branch = drop?.dataset.branch;
+    if (drop) g.replaced = id+"-"+branch;
+    g.tip = curve(drop ? point(id,branch) : tip,point(g.target,null,g.edge?.slot));
+  } else {
+    const {id,branch} = g.source;
+    const end = drop ? point(drop.dataset.id,null) : tip;
+    if (!drop) end.vertical = narrow.matches && id !== "entry";
+    g.tip = curve(point(id,branch),end);
+  }
+  drawWires();
+}
+function finishWire(g,event) {
+  const drop = wireDrop(event);
+  const hit = document.elementFromPoint(event.clientX,event.clientY);
+  const empty = hit?.closest("#viewport") && !hit.closest(".node,.zoom");
+  if (!drop && (!empty || !g.edge)) return renderGraph();
+  const graph = structuredClone(state);
+  if (g.edge) connect(graph,g.edge,"");
+  let source = g.source;
+  if (drop?.dataset.branch) {
+    source = {id:drop.closest(".node").dataset.id,branch:drop.dataset.branch};
+    connect(graph,source,g.target);
+  } else if (drop) connect(graph,source,drop.dataset.id);
+  if (g.edge && source.id === g.edge.id && source.branch === g.edge.branch &&
+      (drop?.dataset.branch || drop?.dataset.id === g.edge.target))
+    return renderGraph();
+  applyGraph(graph,[source.id+"-"+source.branch]);
+}
+function boxSelect(g,event) {
+  const left = Math.min(g.x,event.clientX), top = Math.min(g.y,event.clientY);
+  const right = Math.max(g.x,event.clientX), bottom = Math.max(g.y,event.clientY);
+  const view = viewport.getBoundingClientRect();
+  $("marquee").hidden = false;
+  Object.assign($("marquee").style,{
+    left:left-view.left+"px", top:top-view.top+"px", width:right-left+"px", height:bottom-top+"px"
+  });
+  const ids = new Set(g.add || g.subtract ? g.selection : []);
+  for (const node of $("nodes").children) {
+    const rect = node.getBoundingClientRect();
+    if (rect.right < left || rect.left > right || rect.bottom < top || rect.top > bottom) continue;
+    if (g.subtract) ids.delete(node.dataset.id);
+    else ids.add(node.dataset.id);
+  }
+  selectNodes([...ids]);
+}
+viewport.onpointerdown = event => {
+  if (![0,2].includes(event.button) || event.target.closest(".zoom") || gesture) return;
+  if (document.activeElement.matches("input,select")) document.activeElement.blur();
+  const node = event.target.closest(".node");
+  const pin = event.target.closest(".pin");
+  const id = node?.dataset.id;
+  const mode = event.button === 2 ? "pan" : pin ? "wire" : node ? "move" : "box";
+  gesture = {pointer:event.pointerId,mode,id,pin,x:event.clientX,y:event.clientY,offsetX,offsetY,
+    add:event.shiftKey,subtract:event.ctrlKey || event.metaKey,
+    before:state,selection,fitted,moved:false};
+  viewport.setPointerCapture(event.pointerId);
 };
 viewport.onpointermove = event => {
-  if (!gesture || gesture.pointer !== event.pointerId) return;
-  const dx = event.clientX-gesture.x, dy = event.clientY-gesture.y;
-  if (!gesture.moved && Math.hypot(dx,dy)<4) return;
-  gesture.moved = true;
-  if (gesture.branch) {
-    const bounds = $("board").getBoundingClientRect();
-    gesture.tip = {x:(event.clientX-bounds.left)/scale,y:(event.clientY-bounds.top)/scale,h:0};
-    const target = document.elementFromPoint(event.clientX,event.clientY)?.closest(".available");
-    for (const n of $("nodes").children) n.classList.toggle("drop-target",n === target);
-    drawWires();
-    return;
+  const g = gesture;
+  if (!g || g.pointer !== event.pointerId) return;
+  const dx = event.clientX-g.x, dy = event.clientY-g.y;
+  if (!g.moved) {
+    if (Math.hypot(dx,dy)<4) return;
+    g.moved = true;
+    if (g.mode === "move") {
+      if (!selection.has(g.id)) selectNodes([g.id]);
+      state = structuredClone(state);
+    }
+    if (g.mode === "wire") startWire(g);
   }
+  if (g.mode === "wire") return dragWire(g,event);
+  if (g.mode === "box") return boxSelect(g,event);
   fitted = false;
   viewport.classList.add("dragging");
-  if (gesture.node) {
-    const p = positions()[gesture.id];
-    const from = positions(gesture.before)[gesture.id];
-    p.x = Math.round(from.x+dx/scale);
-    p.y = Math.round(from.y+dy/scale);
-    gesture.node.style.left = p.x+"px";
-    gesture.node.style.top = p.y+"px";
+  if (g.mode === "move") {
+    for (const n of $("nodes").children) {
+      const id = n.dataset.id;
+      if (!selection.has(id)) continue;
+      const p = positions()[id], from = positions(g.before)[id];
+      p.x = Math.round(from.x+dx/scale);
+      p.y = Math.round(from.y+dy/scale);
+      n.style.left = p.x+"px";
+      n.style.top = p.y+"px";
+    }
     drawWires();
   } else {
-    offsetX = gesture.offsetX+dx;
-    offsetY = gesture.offsetY+dy;
+    offsetX = g.offsetX+dx;
+    offsetY = g.offsetY+dy;
     transform();
   }
 };
 function finishGesture(event) {
-  if (!gesture || gesture.pointer !== event.pointerId) return;
-  const {node,id,branch,moved,before} = gesture;
+  const g = gesture;
+  if (!g || g.pointer !== event.pointerId) return;
   gesture = null;
   viewport.classList.remove("dragging");
-  if (branch) {
-    const target = document.elementFromPoint(event.clientX,event.clientY)?.closest(".available");
-    for (const n of $("nodes").children) n.classList.remove("available","drop-target");
-    if (event.type === "pointerup" && moved && target && rule(id)[branch] !== target.dataset.id) {
-      updateRule({...rule(id),[branch]:target.dataset.id});
-    } else {
-      drawWires();
-    }
-  } else if (moved && node) {
-    remember(before);
+  $("marquee").hidden = true;
+  if (event.type !== "pointerup") {
+    state = g.before;
+    selectNodes([...g.selection]);
+    fitted = g.fitted;
+    offsetX = g.offsetX;
+    offsetY = g.offsetY;
+    transform();
+    renderGraph();
+    return;
+  }
+  if (!g.moved) {
+    if (g.mode === "wire" || g.mode === "pan") return;
+    if (!g.id) selectNodes([]);
+    else if (g.subtract && selection.has(g.id)) selectNodes([...selection].filter(id=>id !== g.id));
+    else if (g.add || g.subtract) selectNodes([...selection,g.id]);
+    else selectNodes([g.id]);
+  } else if (g.mode === "wire") {
+    finishWire(g,event);
+  } else if (g.mode === "move") {
+    remember(g.before);
+    remote.save(state);
   }
 }
 viewport.onpointerup = finishGesture;
 viewport.onpointercancel = finishGesture;
 viewport.onlostpointercapture = finishGesture;
 document.addEventListener("keydown",event=>{
+  if ($("guide").open) return;
+  if (gesture && event.key === "Escape") viewport.releasePointerCapture(gesture.pointer);
   if (gesture || event.target.matches("input,select")) return;
+  if (event.key === "Delete") removeJoints();
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase()==="z") {
     event.preventDefault();
     $(event.shiftKey ? "redo":"undo").click();
   }
 });
+function acceptRemote(graph) {
+  if (gesture) {
+    const pointer = gesture.pointer;
+    gesture = null;
+    if (viewport.hasPointerCapture(pointer)) viewport.releasePointerCapture(pointer);
+    viewport.classList.remove("dragging");
+    $("marquee").hidden = true;
+  }
+  state = graph;
+  jointNumber = Math.max(0,...Object.keys(state.joints).map(id=>Number(id.slice(5))));
+  past.length = future.length = 0;
+  selection = new Set([...selection].filter(id=>Object.hasOwn(positions(),id)));
+  traces = evaluate(state);
+  render();
+}
+const remote = graphSync(acceptRemote);
 async function start() {
+  for (const [id,[name]] of Object.entries(destinations)) $("fallback").add(new Option(name,id));
   document.querySelectorAll("[data-icon]").forEach(el=>el.outerHTML = icon(el.dataset.icon));
   for (const [value,[label]] of Object.entries(kinds)) $("kind").add(new Option(label,value));
   const go = new Go();
   const bytes = Uint8Array.from(atob(wasmData),char=>char.charCodeAt(0));
   const {instance} = await WebAssembly.instantiate(bytes,go.importObject);
   go.run(instance);
-  traces = evaluate(state.rules);
+  if (remote.connected) {
+    $("panel").hidden = false;
+    $("panel").onclick = async ()=>{
+      await remote.flush();
+      location.assign("/web/");
+    };
+    await remote.start();
+  }
+  traces = evaluate(state);
   render();
-  edit(selected);
   fit();
   narrow.addEventListener("change",()=>{renderGraph(); fit()});
   new ResizeObserver(()=>{if (fitted) fit()}).observe(viewport);

@@ -1,0 +1,192 @@
+{
+  "samples": [
+    {
+      "process": "Discord.exe",
+      "host": "gateway.discord.com",
+      "ip": "192.0.2.42",
+      "country": "US",
+      "glyph": "MessageCircle",
+      "color": "#998bff",
+      "rate": "128 KB/s"
+    },
+    {
+      "process": "chrome.exe",
+      "host": "www.bilibili.com",
+      "ip": "203.0.113.18",
+      "country": "CN",
+      "glyph": "Globe",
+      "color": "#54d4a8",
+      "rate": "4.6 MB/s"
+    },
+    {
+      "process": "Code.exe",
+      "host": "api.github.com",
+      "ip": "198.51.100.16",
+      "country": "US",
+      "glyph": "CodeXml",
+      "color": "#60bafa",
+      "rate": "82 KB/s"
+    },
+    {
+      "process": "steam.exe",
+      "host": "store.steampowered.com",
+      "ip": "192.0.2.81",
+      "country": "JP",
+      "glyph": "Gamepad2",
+      "color": "#82a1ed",
+      "rate": "2.1 MB/s"
+    },
+    {
+      "process": "Discord.exe",
+      "host": "example.test",
+      "ip": "203.0.113.9",
+      "country": "US",
+      "glyph": "MessageCircle",
+      "color": "#998bff",
+      "rate": "0 B/s"
+    },
+    {
+      "process": "Spotify.exe",
+      "host": "audio.spotify.com",
+      "ip": "198.51.100.20",
+      "country": "SG",
+      "glyph": "Headphones",
+      "color": "#64d681",
+      "rate": "315 KB/s"
+    },
+    {
+      "process": "msedge.exe",
+      "host": "www.zhihu.com",
+      "ip": "203.0.113.27",
+      "country": "CN",
+      "glyph": "Globe2",
+      "color": "#58ccd8",
+      "rate": "527 KB/s"
+    },
+    {
+      "process": "git.exe",
+      "host": "github.com",
+      "ip": "192.0.2.128",
+      "country": "US",
+      "glyph": "Terminal",
+      "color": "#fc946d",
+      "rate": "739 KB/s"
+    }
+  ],
+  "initial": {
+    "start": "app",
+    "fallback": "reject",
+    "joints": {},
+    "rules": [
+      {
+        "id": "app",
+        "kind": "process",
+        "value": "Discord.exe",
+        "yes": "host",
+        "no": "region"
+      },
+      {
+        "id": "host",
+        "kind": "suffix",
+        "value": "discord.com",
+        "yes": "proxy",
+        "no": "reject"
+      },
+      {
+        "id": "region",
+        "kind": "geo",
+        "value": "CN",
+        "yes": "direct",
+        "no": "proxy"
+      }
+    ],
+    "positions": {
+      "entry": {
+        "x": 22,
+        "y": 244,
+        "w": 146,
+        "h": 72
+      },
+      "app": {
+        "x": 235,
+        "y": 201,
+        "w": 204,
+        "h": 158
+      },
+      "host": {
+        "x": 533,
+        "y": 64,
+        "w": 205,
+        "h": 158
+      },
+      "region": {
+        "x": 533,
+        "y": 338,
+        "w": 205,
+        "h": 158
+      },
+      "reject": {
+        "x": 831,
+        "y": 49,
+        "w": 147,
+        "h": 72
+      },
+      "proxy": {
+        "x": 831,
+        "y": 244,
+        "w": 147,
+        "h": 72
+      },
+      "direct": {
+        "x": 831,
+        "y": 439,
+        "w": 147,
+        "h": 72
+      }
+    },
+    "portrait": {
+      "entry": {
+        "x": 5,
+        "y": 41,
+        "w": 143,
+        "h": 72
+      },
+      "app": {
+        "x": 193,
+        "y": 8,
+        "w": 217,
+        "h": 138
+      },
+      "host": {
+        "x": 0,
+        "y": 207,
+        "w": 198,
+        "h": 138
+      },
+      "region": {
+        "x": 222,
+        "y": 207,
+        "w": 198,
+        "h": 138
+      },
+      "reject": {
+        "x": 0,
+        "y": 406,
+        "w": 120,
+        "h": 68
+      },
+      "proxy": {
+        "x": 134,
+        "y": 406,
+        "w": 152,
+        "h": 68
+      },
+      "direct": {
+        "x": 300,
+        "y": 406,
+        "w": 120,
+        "h": 68
+      }
+    }
+  }
+}

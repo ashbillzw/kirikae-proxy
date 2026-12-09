@@ -51,7 +51,11 @@ func Compile(rules []Rule) (*Graph, error) {
 	if len(rules) == 0 {
 		return nil, fmt.Errorf("missing entry")
 	}
-	g := &Graph{entry: rules[0].ID, nodes: make(map[string]node, len(rules))}
+	return CompileFrom(rules, rules[0].ID)
+}
+
+func CompileFrom(rules []Rule, entry string) (*Graph, error) {
+	g := &Graph{entry: entry, nodes: make(map[string]node, len(rules))}
 	for _, r := range rules {
 		if _, ok := g.nodes[r.ID]; ok || r.ID == "" || terminal(r.ID) {
 			return nil, fmt.Errorf("invalid rule id %q", r.ID)
@@ -85,6 +89,9 @@ func Compile(rules []Rule) (*Graph, error) {
 		}
 		done[id] = true
 		return nil
+	}
+	if err := visit(entry); err != nil {
+		return nil, err
 	}
 	for _, r := range rules {
 		if err := visit(r.ID); err != nil {

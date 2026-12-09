@@ -12,13 +12,14 @@ import (
 // Return a trace for every fixture so the connection list and graph agree.
 func evaluate(_ js.Value, args []js.Value) any {
 	var input struct {
+		Entry       string               `json:"entry"`
 		Rules       []rulelab.Rule       `json:"rules"`
 		Connections []rulelab.Connection `json:"connections"`
 	}
 	if len(args) != 1 || json.Unmarshal([]byte(args[0].String()), &input) != nil {
 		return nil
 	}
-	graph, err := rulelab.Compile(input.Rules)
+	graph, err := rulelab.CompileFrom(input.Rules, input.Entry)
 	if err != nil {
 		return nil
 	}

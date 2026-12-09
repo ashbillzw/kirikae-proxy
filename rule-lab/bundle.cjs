@@ -10,7 +10,7 @@ const names = [
   "Network", "MapPin", "ArrowRight", "ArrowUpRight", "ShieldBan", "Waypoints",
   "LogIn",
   "Gamepad2", "CodeXml", "Terminal", "MessageCircle", "Globe2", "Headphones",
-  "GripVertical"
+  "GripVertical", "Keyboard", "X", "MousePointer2"
 ];
 const symbols = Object.fromEntries(names.map(name => {
   if (!icons[name]) throw Error(name);
@@ -21,6 +21,7 @@ const goLib = ["lib", "misc"].map(dir => path.join(goRoot, dir, "wasm", "wasm_ex
 const runtime = fs.readFileSync(goLib,"utf8");
 fs.writeFileSync(path.join(out,"runtime.js"), [
   runtime,
+  "const fixtures = " + JSON.stringify(require("./fixtures.json")) + ";",
   "const symbols = " + JSON.stringify(symbols) + ";",
   "const wasmData = '" + fs.readFileSync(wasm,"base64") + "';"
 ].join("\n"));

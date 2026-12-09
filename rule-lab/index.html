@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Kirikae Proxy · 分流规则</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="generated/runtime.js"></script>
+  <script defer src="sync.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -14,6 +15,7 @@
     <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Kirikae Proxy</div>
     <span class="slash">/</span><h1>分流规则</h1>
     <div class="tools">
+      <button id="panel" hidden>控制面板</button>
       <span class="offline"><i data-icon="FlaskConical"></i>离线模拟</span>
       <span class="separator"></span>
       <button id="undo" aria-label="撤销" title="撤销"><i data-icon="Undo2"></i></button>
@@ -32,6 +34,7 @@
         <svg id="edges" width="1000" height="560" aria-hidden="true"></svg>
         <div id="nodes"></div>
       </div>
+      <div id="marquee" hidden></div>
       <div class="zoom">
         <button id="minus" aria-label="−"><i data-icon="Minus"></i></button>
         <button id="percent" title="适应画布">100%</button>
@@ -46,8 +49,14 @@
     </section>
   </main>
   <aside class="inspector">
-    <h2><i data-icon="SlidersHorizontal"></i>规则属性</h2>
-    <form id="editor" novalidate>
+    <div id="general">
+      <button id="help" aria-haspopup="dialog"><i data-icon="Keyboard"></i>如何操作</button>
+      <h2><i data-icon="SlidersHorizontal"></i>通用设置</h2>
+      <label class="fallback">未连接时<select id="fallback"></select></label>
+    </div>
+    <h2 id="summary" hidden></h2>
+    <form id="editor" novalidate hidden>
+      <h2><i data-icon="SlidersHorizontal"></i>规则属性</h2>
       <div id="selection"></div>
       <label>匹配条件<select id="kind"></select></label>
       <label>匹配值<input type="text" id="value" autocomplete="off" spellcheck="false" maxlength="255"></label>
@@ -62,5 +71,28 @@
       </div>
     </form>
   </aside>
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="guide-head">
+      <h2 id="guide-title"><i data-icon="Keyboard"></i>如何操作</h2>
+      <button id="close-guide" aria-label="关闭" autofocus><i data-icon="X"></i></button>
+    </div>
+    <dl>
+      <dt>左键拖动空白处</dt><dd>框选</dd>
+      <dt>右键拖动</dt><dd>平移</dd>
+      <dt>滚轮</dt><dd>缩放</dd>
+      <dt>拖动节点</dt><dd>移动选区</dd>
+      <dt><kbd>Shift</kbd> + 框选</dt><dd>加选</dd>
+      <dt><kbd>Ctrl</kbd> + 框选</dt><dd>减选</dd>
+      <dt><kbd>Shift</kbd> + 单击</dt><dd>加选</dd>
+      <dt><kbd>Ctrl</kbd> + 单击</dt><dd>切换选中</dd>
+      <dt>拖动端口</dt><dd>改线</dd>
+      <dt>松在空白处</dt><dd>断线</dd>
+      <dt>双击连线</dt><dd>插入理线节点</dd>
+      <dt><kbd>Delete</kbd></dt><dd>删除理线节点</dd>
+      <dt><kbd>Esc</kbd></dt><dd>取消拖动 / 关闭指南</dd>
+      <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>撤销</dd>
+      <dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>重做</dd>
+    </dl>
+  </dialog>
 </body>
 </html>
