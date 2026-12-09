@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kirikae Proxy</title>
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="shell">
+<aside>
+<div class="brand"><span class="mark" aria-hidden="true">A</span>Kirikae Proxy</div>
+<nav aria-label="控制面板">
+<button data-tab="overview" aria-current="page"><i>01</i>概览</button>
+<button data-tab="nodes"><i>02</i>节点</button>
+<button data-tab="connections"><i>03</i>连接</button>
+<button data-tab="rules"><i>04</i>分流</button>
+<button data-tab="subscriptions"><i>05</i>订阅</button>
+<button data-tab="settings"><i>06</i>设置</button>
+</nav>
+<div class="foot"><button data-op="quit">退出</button></div>
+</aside>
+<main>
+<header><h1 id="heading">概览</h1><div class="row"><span class="state" id="state">未启动</span><button class="primary" id="run" disabled>启动</button></div></header>
+<div id="error" role="alert" hidden></div>
+<div id="waiting" role="progressbar" hidden></div>
+<section id="overview">
+<article class="hero">
+<div class="label">当前节点</div>
+<div class="focus"><strong id="selected">—</strong><span id="delay">—</span></div>
+<div class="row"><button id="switch">切换节点</button><button data-op="measure" data-scope="selected">测速</button></div>
+</article>
+<article>
+<div class="row split"><h2>流量</h2><div class="row speed"><span id="down">↓ —</span><span id="up">↑ —</span></div></div>
+<canvas id="traffic" height="138" role="img" aria-label="上下行流量"></canvas>
+<div class="row split totals"><span id="totals">—</span><span id="count">—</span></div>
+</article>
+<article class="paths">
+<div><span>Proxifier · TCP</span><b id="mixed">—</b></div>
+<div><span>ProxiFyre · UDP</span><b id="udp">未接入</b></div>
+<div><span>Mihomo · DNS</span><b id="dns">—</b></div>
+</article>
+</section>
+<section id="nodes" hidden>
+<div class="row split"><span id="nodeCount"></span><div class="row"><button data-op="refresh">刷新订阅</button><button data-op="measure" class="primary">测速</button></div></div>
+<article class="table"><table><thead><tr><th>节点</th><th>延迟</th><th>更新时间</th><th></th></tr></thead><tbody id="nodeList"></tbody></table></article>
+</section>
+<section id="connections" hidden>
+<div class="row split"><span id="openCount"></span><input id="filter" type="search" aria-label="筛选连接" placeholder="程序、目标、规则、出口"></div>
+<article class="table"><table><thead><tr><th>程序</th><th>目标</th><th>协议</th><th>命中规则</th><th>出口</th><th>流量</th></tr></thead><tbody id="connList"></tbody></table></article>
+</section>
+<section id="rules" hidden>
+<article><h2>自定义规则</h2>
+<textarea id="ruleText" rows="9" spellcheck="false" placeholder="DOMAIN-SUFFIX,example.com,DIRECT&#10;IP-CIDR,192.0.2.0/24,UCSS"></textarea>
+<div class="row split"><code>DIRECT · UCSS · REJECT</code><button class="primary" id="saveRules">保存</button></div>
+</article>
+<article class="paths"><h2>分流顺序</h2>
+<div><span>本机 · 局域网</span><b>DIRECT</b></div>
+<div><span>自定义规则</span><b>↑</b></div>
+<div><span>DNS · 53</span><b>dns-out</b></div>
+<div><span>UDP · 443</span><b>REJECT</b></div>
+<div><span>GEOSITE · bilibili / cn</span><b>DIRECT</b></div>
+<div><span>GEOIP · CN</span><b>DIRECT</b></div>
+<div><span>MATCH</span><b>UCSS</b></div>
+</article>
+</section>
+<section id="subscriptions" hidden>
+<article>
+<div class="row split"><h2>UCSS · ssconf</h2><button data-op="refresh">刷新订阅</button></div>
+<textarea id="keys" rows="4" placeholder="粘贴 UCSS 链接（每行一个）" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+<div class="row end"><button id="clearPaste">清空</button><button class="primary" id="importPaste">导入</button></div>
+</article>
+<article>
+<div class="row split"><h2 id="collected">已收集 0 个节点</h2><div class="row"><span id="timer"></span><button id="collect">开始收集</button></div></div>
+<div id="pending"></div>
+<div class="row end"><button data-op="clear">清空</button><button data-op="importCollected" class="primary" id="importCollected">导入</button></div>
+</article>
+<article class="table"><table><thead><tr><th>节点</th><th>更新时间</th><th></th></tr></thead><tbody id="subList"></tbody></table></article>
+</section>
+<section id="settings" hidden>
+<form id="cfg">
+<article class="paths">
+<label>开机启动<input type="checkbox" name="AutoStart"></label>
+<label>自动启动核心<input type="checkbox" name="AutoCore"></label>
+<label>UDP 接管 · ProxiFyre<input type="checkbox" name="UDP"></label>
+</article>
+<article class="grid">
+<label class="full">核心路径<input name="Core" required spellcheck="false"></label>
+<label class="full">数据库目录<input name="GeoDir" required spellcheck="false"></label>
+<label>代理端口<input type="number" name="Port" required min="1024" max="65535"></label>
+<label>DNS 端口<input type="number" name="DNSPort" required min="1" max="65535"></label>
+<label>优先地区<input name="Region" maxlength="70"></label>
+<label>刷新间隔（小时）<input type="number" name="RefreshHours" min="1" max="168" required></label>
+</article>
+<div class="row end"><button type="button" data-op="rollback" id="rollback">回滚</button><button class="primary" type="submit">保存</button></div>
+</form>
+</section>
+</main>
+</div>
+</body>
+</html>
