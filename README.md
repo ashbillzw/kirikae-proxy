@@ -1,3 +1,5 @@
+<img src="assets/kirikae.svg" width="96" height="96" alt="Kirikae Proxy">
+
 # AshBill's Kirikae Proxy
 
 Kirikae Proxy 是面向 Windows 的可视化分流工具。当前优先开发 **Playground**，用模拟连接在节点图上编辑规则、回放路径，观察每条连接如何到达出口。
