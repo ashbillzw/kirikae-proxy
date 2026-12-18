@@ -13,7 +13,7 @@ import (
 	"unsafe"
 )
 
-//go:embed web/* rule-lab/index.html rule-lab/style.css rule-lab/app.js rule-lab/sync.js rule-lab/generated/runtime.js
+//go:embed web/* rule-lab/index.html rule-lab/style.css rule-lab/app.js rule-lab/flow.js rule-lab/sync.js rule-lab/generated/runtime.js
 var assets embed.FS
 
 const brand = "Kirikae Proxy"

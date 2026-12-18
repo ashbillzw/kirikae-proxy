@@ -14,13 +14,39 @@ const destinations = {
 };
 const entry = ["入口", "LogIn", "#82baff"];
 const {samples,initial} = fixtures;
-const narrow = matchMedia("(max-width: 980px)");
+const mock = $("mock");
+let narrow = false;
+let previewScale = 1;
 let jointNumber = 0;
 let state = structuredClone(initial);
 function positions(snapshot=state) {
-  return narrow.matches ? snapshot.portrait : snapshot.positions;
+  return narrow ? snapshot.portrait : snapshot.positions;
 }
 let current = 0;
+const flow = createRouteFlow();
+const rates = samples.map(sample=>sample.rate);
+function rateKB() {
+  if (traces[current].action === "reject") return 0;
+  const rate = rates[current];
+  return parseFloat(rate) * (rate.includes("MB") ? 1024 : rate.includes("KB") ? 1 : 1/1024);
+}
+function showRate() {
+  const rejected = traces[current].action === "reject";
+  const rate = rejected ? "0 B/s" : rates[current];
+  $("rate").disabled = rejected;
+  $("rate").value = 1000*Math.log1p(rateKB())/Math.log1p(8192);
+  $("rate-value").value = rate;
+  const display = $("nodes").querySelector(".node.traced.end:not([data-id=entry]) small");
+  if (display) display.textContent = rate;
+}
+$("rate").oninput = event=>{
+  const kb = Math.expm1(Number(event.target.value)/1000*Math.log1p(8192));
+  if (kb < 1) rates[current] = Math.round(kb*1024)+" B/s";
+  else if (kb < 1024) rates[current] = Math.round(kb)+" KB/s";
+  else rates[current] = (kb/1024).toFixed(1)+" MB/s";
+  showRate();
+  flow.setRate(rateKB());
+};
 let selection = new Set();
 let traces;
 const past = [], future = [];
@@ -119,9 +145,7 @@ function listConnections() {
     b.onclick = () => {
       current = i;
       for (const item of list.children) item.setAttribute("aria-pressed",item === b);
-      renderGraph();
-      renderTrace();
-      flashRoute();
+      renderGraph(true);
     };
   });
   $("count").textContent = list.childElementCount;
@@ -137,10 +161,10 @@ function port(id,branch,slot=0) {
   if (Object.hasOwn(state.joints,id)) {
     const axis = branch ? box.w : 0;
     const side = box.w/2+slot;
-    return narrow.matches ? [side,axis] : [axis,side];
+    return narrow ? [side,axis] : [axis,side];
   }
   const index = ports(id).indexOf(branch);
-  if (narrow.matches && id !== "entry") {
+  if (narrow && id !== "entry") {
     if (!branch && id !== "app") return [box.w/2+slot,0];
     if (branch) return [box.w*(index ? .75 : .25),box.h];
   }
@@ -170,13 +194,13 @@ function edges() {
   }
   for (const id of new Set(lines.map(e=>e.target))) {
     const group = lines.filter(e=>e.target === id);
-    const span = narrow.matches && id !== "app" ? positions()[id].w : positions()[id].h;
+    const span = narrow && id !== "app" ? positions()[id].w : positions()[id].h;
     const gap = Object.hasOwn(state.joints,id) ? 17 : Math.min(25,(span-20)/Math.max(1,group.length-1));
     group.forEach((e,i)=>e.slot = (i-(group.length-1)/2)*gap);
   }
   return lines;
 }
-function renderGraph() {
+function renderGraph(replay=false) {
   const nodes = $("nodes");
   nodes.replaceChildren();
   const lines = edges();
@@ -220,7 +244,7 @@ function renderGraph() {
         make("small","",text,"TCP · 443");
         createPin(n,"start",true).classList.toggle("open",!state.start);
       } else if (lit) {
-        make("small","",text,id === "reject" ? "0 B/s" : samples[current].rate);
+        make("small","",text,id === "reject" ? "0 B/s" : rates[current]);
       }
     }
     if (id !== "entry") {
@@ -229,14 +253,15 @@ function renderGraph() {
       for (const e of inputs) createPin(n,null,activeBranch(e.id) === e.branch,e);
     }
   }
-  drawWires();
+  showRate();
+  drawWires(replay);
 }
 function point(id,branch,slot) {
   const p = positions()[id];
   // All wires meet at the dot. Only the drag handles are spread apart.
-  if (Object.hasOwn(state.joints,id)) return {x:p.x+p.w/2,y:p.y+p.h/2,vertical:narrow.matches};
+  if (Object.hasOwn(state.joints,id)) return {x:p.x+p.w/2,y:p.y+p.h/2,vertical:narrow};
   const [x,y] = port(id,branch,slot);
-  return {x:p.x+x,y:p.y+y,vertical:narrow.matches && (branch ? id !== "entry" : id !== "app")};
+  return {x:p.x+x,y:p.y+y,vertical:narrow && (branch ? id !== "entry" : id !== "app")};
 }
 function curve(a,b) {
   const dx = Math.max(32,Math.abs(b.x-a.x)*.51);
@@ -245,13 +270,9 @@ function curve(a,b) {
   const into = b.vertical ? [b.x,b.y-dy] : [b.x-dx,b.y];
   return "M"+a.x+" "+a.y+" C"+out+" "+into+" "+b.x+" "+b.y;
 }
-function drawWires() {
+function drawWires(replay=false) {
   const shapes = [];
   const dragging = gesture?.tip && gesture;
-  const t = traces[current];
-  const {rate} = samples[current];
-  const kb = parseFloat(rate)*(rate.includes("MB") ? 1024 : 1);
-  const intensity = Math.min(1,Math.log1p(kb)/Math.log(8193));
   for (const e of edges()) {
     if (dragging && (e.key === dragging.edge?.key || e.key === dragging.replaced)) continue;
     const a = point(e.id,e.branch), b = point(e.target,null,e.slot);
@@ -261,53 +282,42 @@ function drawWires() {
       d = "M"+a.x+" "+a.y+" c72 0 72 "+(mid-a.y)+" 0 "+(mid-a.y);
       d += " H"+b.x+" c-72 0 -72 "+(b.y-mid)+" 0 "+(b.y-mid);
     }
-    const lit = activeBranch(e.id) === e.branch;
-    const line = `<path class="wire-hit" data-key="${e.key}" d="${d}"/><path data-edge="${e.key}" class="wire${lit ? ' lit':''}" d="${d}"/>`;
-    if (!lit) shapes.unshift(line);
-    else {
-      shapes.push(line);
-      if (kb && t.action !== "reject") {
-        const gap = Math.round(85-50*intensity);
-        shapes.push(`<path class="pulse" d="${d}" style="stroke-dasharray:4 ${gap-4};--stride:-${gap};animation-duration:${gap/(38+55*intensity)}s"/>`);
-      }
-    }
+    shapes.push(`<path class="wire-hit" data-key="${e.key}" d="${d}"/><path data-edge="${e.key}" class="wire" d="${d}"/>`);
   }
   if (dragging) shapes.push('<path class="wire preview" d="'+dragging.tip+'"/>');
-  $("edges").innerHTML = shapes.join("");
+  const svg = $("edges");
+  svg.innerHTML = shapes.join("");
+  const paths = new Map(Array.from(svg.querySelectorAll("[data-edge]"),p=>[p.dataset.edge,p]));
+  const route = traces[current];
+  const wires = [];
+  const keys = [];
+  for (const [id,branch] of route.path) {
+    const key = id+"-"+branch;
+    keys.push(key);
+    const path = paths.get(key);
+    if (!path) continue;
+    const node = $("nodes").querySelector('[data-id="'+id+'"]');
+    const ports = Array.from(node.querySelectorAll(".on:not([data-source])"),el=>[el,false]);
+    if (node.classList.contains("joint")) ports.push([node,false]);
+    const input = $("nodes").querySelector('[data-source="'+key+'"]');
+    if (input) ports.push([input,true]);
+    wires.push({path,ports});
+  }
+  flow.attach([current,...keys,route.action,route.open].join(":"),wires,rateKB(),replay);
 }
-function flashRoute(keys) {
-  if (matchMedia("(prefers-reduced-motion:reduce)").matches) return;
-  keys ??= Array.from(traces[current].path,([id,k])=>id+"-"+k);
-  keys.forEach((key,i)=>{
+
+function flashEdits(keys) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  for (const key of keys) {
     const wire = $("edges").querySelector('[data-edge="'+key+'"]');
-    if (!wire) return;
+    if (!wire) continue;
     const flash = wire.cloneNode();
     flash.removeAttribute("data-edge");
     flash.setAttribute("class","flash");
     flash.setAttribute("pathLength","100");
-    flash.style.animationDelay = i*115+"ms";
     flash.onanimationend = ()=>flash.remove();
     $("edges").append(flash);
-  });
-}
-function renderTrace() {
-  const c = samples[current];
-  const t = traces[current];
-  $("endpoint").textContent = c.ip + ":443 · " + c.country;
-  const steps = $("steps");
-  steps.replaceChildren();
-  function step(desc,text,result) {
-    const [,glyph,tone] = desc;
-    if (steps.childElementCount) steps.insertAdjacentHTML("beforeend",icon("ArrowRight"));
-    const el = make("span","step",steps);
-    el.style.setProperty("--tone",tone);
-    el.innerHTML = icon(glyph);
-    make("span","target-text",el,text);
-    if (result !== undefined) make("small",result ? "hit":"",el,result ? "命中":"未命中");
   }
-  step(entry,c.host);
-  for (const s of t.steps) step(describe(s.id),rule(s.id).value,s.hit);
-  step(destinations[t.action],(t.open ? "未连接 → " : "")+destinations[t.action][0]);
 }
 function render() {
   $("fallback").value = state.fallback;
@@ -315,7 +325,6 @@ function render() {
   historyButtons();
   listConnections();
   renderGraph();
-  renderTrace();
 }
 function canConnect(source,target,detached) {
   if (target === "entry") return false;
@@ -408,7 +417,8 @@ function applyGraph(graph,changed=[],ids=selection) {
   traces = result;
   selection = new Set(ids);
   render();
-  flashRoute(changed);
+  const active = new Set(Array.from(traces[current].path,([id,k])=>id+"-"+k));
+  flashEdits(changed.filter(key=>!active.has(key)));
 }
 $("fallback").onchange = event => {
   applyGraph({...state,fallback:event.target.value});
@@ -421,6 +431,7 @@ $("reset").onclick = ()=>{
   remote.save(state);
   selection.clear();
   current = 0;
+  samples.forEach((sample,i)=>rates[i] = sample.rate);
   $("search").value = "";
   traces = evaluate(state);
   render();
@@ -428,9 +439,134 @@ $("reset").onclick = ()=>{
 };
 $("search").oninput = listConnections;
 
+// The preview is scaled as one surface. The graph has its own independent zoom.
+function setupPreview() {
+  const stage = $("stage"), desktop = $("desktop"), frame = $("frame");
+  const width = $("window-width"), height = $("window-height");
+  const titlebar = $("titlebar"), maximize = $("maximize");
+  const labBar = document.querySelector(".lab-bar");
+  const sources = document.querySelector(".sources");
+  let fixedScale = null, position = null, drag = null;
+  let maximized = false;
+  const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
+
+  function layout() {
+    const availableW = stage.clientWidth, availableH = stage.clientHeight;
+    if (!availableW || !availableH) return;
+    const w = maximized ? availableW : Number(width.value || width.defaultValue);
+    const h = maximized ? availableH : Number(height.value || height.defaultValue);
+    const margin = maximized ? 0 : Math.min(24,availableW*.035,availableH*.035);
+    const fitScale = Math.min(1,(availableW-2*margin)/w,(availableH-2*margin)/h);
+    previewScale = maximized ? 1 : fixedScale ?? fitScale;
+    const frameW = w*previewScale, frameH = h*previewScale;
+    const spaceW = Math.max(availableW,Math.round(frameW+2*margin));
+    const spaceH = Math.max(availableH,Math.round(frameH+2*margin));
+    desktop.style.width = spaceW+"px";
+    desktop.style.height = spaceH+"px";
+    const left = clamp(position?.left ?? (spaceW-frameW)/2,0,spaceW-frameW);
+    const top = clamp(position?.top ?? (spaceH-frameH)/2,0,spaceH-frameH);
+    Object.assign(frame.style,{left:left+"px",top:top+"px",width:frameW+"px",height:frameH+"px"});
+    Object.assign(mock.style,{width:w+"px",height:h+"px",transform:"scale("+previewScale+")"});
+    $("preview-scale").querySelector("span").textContent = Math.round(previewScale*100)+"%";
+    $("shrink").disabled = previewScale <= .1;
+    $("enlarge").disabled = previewScale >= 2;
+  }
+  function setScale(value) {
+    fixedScale = value;
+    position = null;
+    layout();
+    stage.scrollLeft = (desktop.offsetWidth-stage.clientWidth)/2;
+    stage.scrollTop = (desktop.offsetHeight-stage.clientHeight)/2;
+  }
+  $("shrink").onclick = ()=>setScale(Math.max(.1,previewScale/1.2));
+  $("enlarge").onclick = ()=>setScale(Math.min(2,previewScale*1.2));
+  $("preview-scale").onclick = ()=>setScale(null);
+
+  function size(input,value) {
+    input.value = clamp(Math.round(value),Number(input.min),Number(input.max));
+  }
+  for (const input of [width,height]) {
+    input.onchange = ()=>{
+      size(input,input.value || input.defaultValue);
+      setScale(null);
+    };
+    input.onkeydown = event=>{
+      if (event.key === "Enter") input.blur();
+    };
+  }
+
+  let scroll;
+  function toggleMaximize() {
+    if (drag || gesture) return;
+    if (!maximized) scroll = [stage.scrollLeft,stage.scrollTop];
+    maximized = !maximized;
+    stage.classList.toggle("maximized",maximized);
+    maximize.setAttribute("aria-pressed",maximized);
+    labBar.inert = sources.inert = maximized;
+    layout();
+    if (!maximized) stage.scrollTo(...scroll);
+  }
+  maximize.onclick = toggleMaximize;
+  titlebar.ondblclick = event=>{
+    if (!event.target.closest("button")) toggleMaximize();
+  };
+
+  function beginDrag(event) {
+    if (maximized || drag || gesture || guide.open || event.button !== 0 || event.target.closest("button")) return;
+    const resize = event.currentTarget === $("resize-grip");
+    drag = {resize,pointer:event.pointerId,x:event.clientX,y:event.clientY,
+      left:frame.offsetLeft,top:frame.offsetTop,w:Number(width.value),h:Number(height.value),
+      scale:previewScale,position,fixedScale};
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+  for (const handle of [titlebar,$("resize-grip")]) {
+    handle.onpointerdown = beginDrag;
+    handle.onpointermove = event=>{
+      if (event.pointerId !== drag?.pointer) return;
+      const dx = event.clientX-drag.x, dy = event.clientY-drag.y;
+      if (drag.resize) {
+        fixedScale = drag.scale;
+        size(width,drag.w+dx/drag.scale);
+        size(height,drag.h+dy/drag.scale);
+        position = {left:drag.left,top:drag.top};
+      } else {
+        position = {left:drag.left+dx,top:drag.top+dy};
+      }
+      layout();
+    };
+    handle.onpointerup = event=>{
+      if (event.pointerId === drag?.pointer) drag = null;
+    };
+    handle.onlostpointercapture = event=>{
+      if (event.pointerId !== drag?.pointer) return;
+      width.value = drag.w;
+      height.value = drag.h;
+      position = drag.position;
+      fixedScale = drag.fixedScale;
+      drag = null;
+      layout();
+    };
+  }
+  document.addEventListener("keydown",event=>{
+    if (event.key !== "Escape" || event.defaultPrevented || gesture || guide.open) return;
+    if (drag) (drag.resize ? $("resize-grip") : titlebar).releasePointerCapture(drag.pointer);
+    else if (maximized) toggleMaximize();
+  });
+  layout();
+  new ResizeObserver(layout).observe(stage);
+}
+
 const viewport = $("viewport");
-$("help").onclick = ()=>$("guide").showModal();
-$("close-guide").onclick = ()=>$("guide").close();
+const guide = $("guide");
+$("help").onclick = ()=>{
+  mock.querySelector(".app-layout").inert = true;
+  guide.show();
+};
+$("close-guide").onclick = ()=>guide.close();
+guide.onclose = ()=>{
+  mock.querySelector(".app-layout").inert = false;
+  $("help").focus();
+};
 viewport.oncontextmenu = event=>event.preventDefault();
 function transform() {
   $("board").style.transform = "translate("+offsetX+"px,"+offsetY+"px) scale("+scale+")";
@@ -463,7 +599,7 @@ viewport.addEventListener("wheel",event=>{
   event.preventDefault();
   if (gesture) return;
   const rect = viewport.getBoundingClientRect();
-  zoom(Math.exp(-.0015*event.deltaY),event.clientX-rect.left,event.clientY-rect.top);
+  zoom(Math.exp(-.0015*event.deltaY),(event.clientX-rect.left)/previewScale,(event.clientY-rect.top)/previewScale);
 },{passive:false});
 function connect(graph,source,target) {
   if (source.id === "entry") graph.start = target;
@@ -480,8 +616,8 @@ viewport.ondblclick = event => {
   for (const layout of [graph.positions,graph.portrait]) {
     const a = layout[edge.id], b = layout[edge.target];
     const here = layout === positions(graph);
-    const x = here ? (event.clientX-bounds.left)/scale : (a.x+a.w/2+b.x+b.w/2)/2;
-    const y = here ? (event.clientY-bounds.top)/scale : (a.y+a.h/2+b.y+b.h/2)/2;
+    const x = here ? (event.clientX-bounds.left)/(scale*previewScale) : (a.x+a.w/2+b.x+b.w/2)/2;
+    const y = here ? (event.clientY-bounds.top)/(scale*previewScale) : (a.y+a.h/2+b.y+b.h/2)/2;
     layout[id] = {x:x-16,y:y-16,w:32,h:32};
   }
   graph.joints[id] = edge.target;
@@ -528,7 +664,7 @@ function wireDrop(event) {
 }
 function dragWire(g,event) {
   const bounds = $("board").getBoundingClientRect();
-  const tip = {x:(event.clientX-bounds.left)/scale,y:(event.clientY-bounds.top)/scale};
+  const tip = {x:(event.clientX-bounds.left)/(scale*previewScale),y:(event.clientY-bounds.top)/(scale*previewScale)};
   const drop = wireDrop(event);
   viewport.querySelector(".drop-target")?.classList.remove("drop-target");
   drop?.classList.add("drop-target");
@@ -541,7 +677,7 @@ function dragWire(g,event) {
   } else {
     const {id,branch} = g.source;
     const end = drop ? point(drop.dataset.id,null) : tip;
-    if (!drop) end.vertical = narrow.matches && id !== "entry";
+    if (!drop) end.vertical = narrow && id !== "entry";
     g.tip = curve(point(id,branch),end);
   }
   drawWires();
@@ -569,7 +705,8 @@ function boxSelect(g,event) {
   const view = viewport.getBoundingClientRect();
   $("marquee").hidden = false;
   Object.assign($("marquee").style,{
-    left:left-view.left+"px", top:top-view.top+"px", width:right-left+"px", height:bottom-top+"px"
+    left:(left-view.left)/previewScale+"px", top:(top-view.top)/previewScale+"px",
+    width:(right-left)/previewScale+"px", height:(bottom-top)/previewScale+"px"
   });
   const ids = new Set(g.add || g.subtract ? g.selection : []);
   for (const node of $("nodes").children) {
@@ -595,9 +732,9 @@ viewport.onpointerdown = event => {
 viewport.onpointermove = event => {
   const g = gesture;
   if (!g || g.pointer !== event.pointerId) return;
-  const dx = event.clientX-g.x, dy = event.clientY-g.y;
+  const dx = (event.clientX-g.x)/previewScale, dy = (event.clientY-g.y)/previewScale;
   if (!g.moved) {
-    if (Math.hypot(dx,dy)<4) return;
+    if (Math.hypot(dx,dy)*previewScale<4) return;
     g.moved = true;
     if (g.mode === "move") {
       if (!selection.has(g.id)) selectNodes([g.id]);
@@ -659,7 +796,13 @@ viewport.onpointerup = finishGesture;
 viewport.onpointercancel = finishGesture;
 viewport.onlostpointercapture = finishGesture;
 document.addEventListener("keydown",event=>{
-  if ($("guide").open) return;
+  if (guide.open) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      guide.close();
+    }
+    return;
+  }
   if (gesture && event.key === "Escape") viewport.releasePointerCapture(gesture.pointer);
   if (gesture || event.target.matches("input,select")) return;
   if (event.key === "Delete") removeJoints();
@@ -685,6 +828,8 @@ function acceptRemote(graph) {
 }
 const remote = graphSync(acceptRemote);
 async function start() {
+  setupPreview();
+  narrow = mock.clientWidth <= 980;
   for (const [id,[name]] of Object.entries(destinations)) $("fallback").add(new Option(name,id));
   document.querySelectorAll("[data-icon]").forEach(el=>el.outerHTML = icon(el.dataset.icon));
   for (const [value,[label]] of Object.entries(kinds)) $("kind").add(new Option(label,value));
@@ -703,7 +848,13 @@ async function start() {
   traces = evaluate(state);
   render();
   fit();
-  narrow.addEventListener("change",()=>{renderGraph(); fit()});
-  new ResizeObserver(()=>{if (fitted) fit()}).observe(viewport);
+  new ResizeObserver(()=>{
+    const portrait = mock.clientWidth <= 980;
+    if (portrait !== narrow) {
+      narrow = portrait;
+      renderGraph();
+      fit();
+    } else if (fitted) fit();
+  }).observe(viewport);
 }
 start();
