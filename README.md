@@ -13,10 +13,12 @@ go mod download
 cd rule-lab
 npm install --no-save --package-lock=false lucide@1.8.0
 .\build-preview.ps1
-Start-Process .\index.html
+Start-Process .\playground\index.html
 ```
 
-选中 `gateway.discord.com`，拖动条件节点的分支，观察青色路径如何变化。拖动左栏速率滑杆，连续归零 3 秒后可看到断流效果。八条样例都在浏览器内计算，刷新即重置。预览只需要本地页面和生成的资源，无需启动桌面程序或配置代理。
+[新版 Playground](rule-lab/playground/index.html) 在本地模拟八条连接。选中 `gateway.discord.com` 查看代理路径，切到 `www.bilibili.com` 查看直连，切到 `example.test` 查看拦截。双击函数节点可进入子图。编辑只保留到刷新，函数可以导出。无需启动代理。
+
+桌面版继续使用 [原画布](rule-lab/index.html) 和既有的图同步 API。两版共用生成的 WebAssembly、图标和模拟连接，各自保留独立的图结构。
 
 - [操作、测试与离线构建](rule-lab/README.md)
 - [分流设计方案](分流设计方案.md) · 函数、流量插口和代理组的设计

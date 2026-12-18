@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Kirikae Proxy · Playground</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="../generated/runtime.js"></script>
+  <script defer src="demo.js"></script>
+  <script defer src="blueprint.js"></script>
+  <script defer src="flow.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <header class="lab-bar">
+    <div class="lab-brand"><i data-icon="FlaskConical"></i>Playground</div>
+    <span class="offline">离线模拟</span>
+    <div class="window-controls">
+      <div class="dimensions">
+        <input id="window-width" type="number" aria-label="窗口宽度" min="480" max="5120" value="1280">
+        <span>×</span>
+        <input id="window-height" type="number" aria-label="窗口高度" min="360" max="3200" value="800">
+      </div>
+      <button id="shrink" aria-label="缩小预览"><i data-icon="Minus"></i></button>
+      <button id="preview-scale" aria-label="适应窗口"><i data-icon="Scan"></i><span></span></button>
+      <button id="enlarge" aria-label="放大预览"><i data-icon="Plus"></i></button>
+    </div>
+    <button id="panel" hidden>控制面板</button>
+    <button id="reset"><i data-icon="RotateCcw"></i>重置</button>
+  </header>
+  <aside class="sources">
+    <h2><i data-icon="RadioTower"></i>模拟连接<button id="aggregate" aria-label="模拟连接" title="模拟连接" aria-pressed="false"><i data-icon="Route"></i></button><span id="count"></span></h2>
+    <label class="search"><i data-icon="Search"></i><input type="search" id="search" placeholder="搜索连接" aria-label="搜索连接"></label>
+    <div class="sample-rate">
+      <input type="range" id="rate" min="0" max="1000" aria-label="模拟连接速率">
+      <output for="rate" id="rate-value"></output>
+    </div>
+    <div id="connections"></div>
+  </aside>
+  <div id="stage">
+    <div id="desktop">
+      <div id="frame">
+        <section id="mock" aria-label="Kirikae Proxy">
+          <div class="app-layout">
+            <header id="titlebar">
+              <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>Kirikae Proxy</div>
+              <div class="tools">
+                <button id="undo" aria-label="撤销" title="撤销"><i data-icon="Undo2"></i></button>
+                <button id="redo" aria-label="重做" title="重做"><i data-icon="Redo2"></i></button>
+                <span class="separator"></span>
+                <button id="maximize" aria-label="最大化" aria-pressed="false"><span></span></button>
+              </div>
+            </header>
+            <main>
+              <div id="viewport">
+                <div id="board">
+                  <div id="groups"></div>
+                  <svg id="edges" width="1000" height="560" aria-hidden="true"></svg>
+                  <div id="nodes"></div>
+                </div>
+                <nav id="crumbs" hidden></nav>
+                <div id="marquee" hidden></div>
+                <div class="zoom">
+                  <button id="minus" aria-label="−"><i data-icon="Minus"></i></button>
+                  <button id="percent" title="适应画布">100%</button>
+                  <button id="plus" aria-label="+"><i data-icon="Plus"></i></button>
+                  <span class="separator"></span>
+                  <button id="fit" aria-label="适应画布" title="适应画布"><i data-icon="Scan"></i></button>
+                </div>
+              </div>
+            </main>
+            <aside class="inspector">
+              <button id="palette-toggle" aria-expanded="true"><i data-icon="Plus"></i>添加节点<span>⌃</span></button>
+              <section id="palette">
+                <div id="basics"></div>
+                <div id="outlets"></div>
+                <h2 class="lib-head">函数库<button id="import">导入</button></h2>
+                <input type="file" id="file" hidden accept="application/json,.json">
+                <div id="library"></div>
+                <button id="new-function"><i data-icon="Plus"></i>新建函数</button>
+              </section>
+              <p id="notice" role="alert" hidden></p>
+              <div id="general">
+                <div id="definition" hidden>
+                  <label>名称<input id="fn-name" maxlength="64"></label>
+                  <div class="row"><button id="duplicate-fn">复制</button><button id="export">导出</button><button id="delete-fn">删除</button></div>
+                </div>
+              </div>
+              <div id="group-editor" hidden>
+                <label>名称<input id="group-name" maxlength="48"></label>
+                <label>颜色<input type="color" id="group-color"></label>
+                <button id="ungroup">取消分组</button>
+              </div>
+              <h2 id="summary" hidden></h2>
+              <form id="editor" novalidate hidden>
+                <h2><i data-icon="SlidersHorizontal"></i>规则属性</h2>
+                <div id="selection"></div>
+                <button id="open-fn" type="button" hidden>打开函数</button>
+                <label id="kind-label">匹配条件<select id="kind"></select></label>
+                <label id="values-label"><span>匹配值<small>每行一个值</small></span><textarea id="value" rows="3" autocomplete="off" spellcheck="false" maxlength="8192"></textarea></label>
+                <p role="alert" id="error" hidden>请检查匹配值</p>
+                <div class="branch">
+                  <label><span><i class="socket yes"></i>是</span><select id="yes"></select></label>
+                  <label><span><i class="socket no"></i>否</span><select id="no"></select></label>
+                </div>
+                <div class="actions">
+                  <button type="button" id="cancel">取消</button>
+                  <button type="submit" id="apply"><i data-icon="Check"></i>应用</button>
+                </div>
+              </form>
+              <div id="edit-tools" hidden>
+                <button id="group">创建分组</button>
+                <button id="extract">提取为函数</button>
+                <button id="duplicate">复制</button>
+                <button id="delete">删除</button>
+              </div>
+              <div class="fallback"><i class="socket"></i>未连接时 · 拦截</div>
+              <button id="help" aria-haspopup="dialog"><i data-icon="Keyboard"></i>如何操作</button>
+            </aside>
+          </div>
+          <dialog id="guide" aria-labelledby="guide-title">
+            <div class="guide-head">
+              <h2 id="guide-title"><i data-icon="Keyboard"></i>如何操作</h2>
+              <button id="close-guide" aria-label="关闭" autofocus><i data-icon="X"></i></button>
+            </div>
+            <dl>
+              <dt>左键拖动空白处</dt><dd>框选</dd>
+              <dt>右键拖动</dt><dd>平移</dd>
+              <dt>滚轮</dt><dd>缩放</dd>
+              <dt>拖动节点</dt><dd>移动选区</dd>
+              <dt><kbd>Shift</kbd> + 框选</dt><dd>加选</dd>
+              <dt><kbd>Ctrl</kbd> + 框选</dt><dd>减选</dd>
+              <dt><kbd>Shift</kbd> + 单击</dt><dd>加选</dd>
+              <dt><kbd>Ctrl</kbd> + 单击</dt><dd>切换选中</dd>
+              <dt>拖动端口</dt><dd>改线</dd>
+              <dt>松在空白处</dt><dd>断线</dd>
+              <dt>双击 ƒ</dt><dd>打开函数</dd>
+              <dt>双击连线</dt><dd>插入理线节点</dd>
+              <dt><kbd>Delete</kbd></dt><dd>删除</dd>
+              <dt><kbd>Esc</kbd></dt><dd>取消拖动 / 关闭指南</dd>
+              <dt><kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>撤销</dd>
+              <dt><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd></dt><dd>重做</dd>
+            </dl>
+          </dialog>
+        </section>
+        <div id="resize-grip" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

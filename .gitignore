@@ -25,6 +25,13 @@
 !/rule-lab/index.html
 !/rule-lab/app.js
 !/rule-lab/flow.js
+!/rule-lab/playground/
+!/rule-lab/playground/index.html
+!/rule-lab/playground/style.css
+!/rule-lab/playground/app.js
+!/rule-lab/playground/blueprint.js
+!/rule-lab/playground/demo.js
+!/rule-lab/playground/flow.js
 !/rule-lab/style.css
 !/rule-lab/matcher.go
 !/rule-lab/matcher_test.go
